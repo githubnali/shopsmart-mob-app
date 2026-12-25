@@ -16,6 +16,7 @@ export const colors = {
   success: '#228176',
   successText: '#154F48',
   danger: '#E5484D',
+  dangerButton: '#CE2C31', // darker than `danger`, so white text on it is easy to read
   warningBg: '#FFF5E1',
   promoBg: '#FFF6E6', // Home banner (matches the edge of its picture), Notifications note
   delete: '#FF1B1B', // bin icon

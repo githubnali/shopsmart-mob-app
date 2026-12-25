@@ -8,6 +8,8 @@ type ConfirmDialogProps = {
   title: string;
   message: string;
   confirmLabel: string;
+  /** Makes the confirm button red, for something that cannot be undone. */
+  danger?: boolean;
   /** Shows a spinner and blocks closing while the action runs. */
   loading?: boolean;
   onConfirm: () => void;
@@ -16,7 +18,7 @@ type ConfirmDialogProps = {
 
 /** "Are you sure?" box in the middle of the screen. Tapping outside cancels. */
 export function ConfirmDialog(props: ConfirmDialogProps) {
-  const { visible, title, message, confirmLabel, loading, onConfirm, onCancel } = props;
+  const { visible, title, message, confirmLabel, danger, loading, onConfirm, onCancel } = props;
   const cancel = () => {
     if (!loading) onCancel();
   };
@@ -37,7 +39,13 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
           <Text style={styles.message}>{message}</Text>
           <View style={styles.buttons}>
             <Button title="Cancel" variant="outline" onPress={cancel} disabled={loading} style={styles.button} />
-            <Button title={confirmLabel} onPress={onConfirm} loading={loading} style={styles.button} />
+            <Button
+              title={confirmLabel}
+              variant={danger ? 'danger' : 'primary'}
+              onPress={onConfirm}
+              loading={loading}
+              style={styles.button}
+            />
           </View>
         </View>
       </View>

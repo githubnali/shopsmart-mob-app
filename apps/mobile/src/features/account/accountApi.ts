@@ -8,10 +8,11 @@
  *   renameRecoveryPhone -> PATCH /v1/me/recovery-phones/{id}
  *   deleteRecoveryPhone -> DELETE /v1/me/recovery-phones/{id}
  *   saveNotification    -> PUT /v1/me/notification-preferences
+ *   deleteAccount       -> DELETE /v1/me, and delete the saved login tokens
  */
 import type { Contact, RecoveryDraft } from '@/features/account/pendingChange';
-import { verifyCode } from '@/features/auth/authApi';
-import { getUser, type NotificationCategory, updateUser } from '@/features/auth/session';
+import { logIn, verifyCode } from '@/features/auth/authApi';
+import { getUser, type NotificationCategory, removeUser, updateUser } from '@/features/auth/session';
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -62,4 +63,11 @@ export async function deleteRecoveryPhone(id: string): Promise<void> {
 export async function saveNotification(category: NotificationCategory, on: boolean): Promise<void> {
   await wait(300);
   updateUser({ notifications: { ...getUser().notifications, [category]: on } });
+}
+
+/** Deletes the account if the password is right. The server erases personal details within 30 days. */
+export async function deleteAccount(password: string, _reason?: string): Promise<{ ok: boolean }> {
+  const { ok } = await logIn(getUser().email, password);
+  if (ok) removeUser();
+  return { ok };
 }

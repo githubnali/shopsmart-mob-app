@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { FormScreen } from '@/components/FormScreen';
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -13,7 +13,7 @@ import { type Contact, setPendingChange } from '@/features/account/pendingChange
 import { RecoveryPhones } from '@/features/account/RecoveryPhones';
 import { useUser } from '@/features/auth/session';
 import { checkEmail, checkFullName, checkPhone } from '@/features/auth/validation';
-import { colors, spacing, typography } from '@/theme/tokens';
+import { colors, fonts, spacing, typography } from '@/theme/tokens';
 
 type Field = 'phone' | 'fullName' | 'email';
 
@@ -107,12 +107,21 @@ export default function AccountScreen() {
         />
       </View>
       <RecoveryPhones phones={user.recoveryPhones} />
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push('/account/delete')}
+        style={({ pressed }) => [styles.delete, pressed && styles.pressed]}>
+        <Text style={styles.deleteText}>Delete account</Text>
+      </Pressable>
     </FormScreen>
   );
 }
 
 const styles = StyleSheet.create({
   fields: { gap: 25, paddingTop: 29 },
+  delete: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', marginTop: spacing.xl },
+  pressed: { opacity: 0.6 },
+  deleteText: { ...typography.body, fontFamily: fonts.semibold, color: colors.dangerButton },
   footer: { gap: spacing.sm },
   error: { ...typography.caption, color: colors.danger, textAlign: 'center' },
 });

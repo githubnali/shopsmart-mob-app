@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, type ViewStyle } from '
 
 import { colors, radius, spacing, typography } from '@/theme/tokens';
 
-type Variant = 'primary' | 'outline' | 'google' | 'secondary';
+type Variant = 'primary' | 'outline' | 'google' | 'secondary' | 'danger';
 
 type ButtonProps = {
   title: string;
@@ -24,6 +24,7 @@ type ButtonProps = {
  *  - outline:   white with a border, e.g. "Resend code", "Continue shopping"
  *  - google:    indigo "Signup with Google"
  *  - secondary: mint "Signup with Phone"
+ *  - danger:    red, for something that cannot be undone (not in the designs)
  */
 export function Button({ title, onPress, variant = 'primary', icon, size = 'medium', disabled, loading, style }: ButtonProps) {
   const isDisabled = disabled || loading;
@@ -69,6 +70,7 @@ const variantStyles: Record<Variant, { bg: string; border: string; text: string 
   outline: { bg: colors.background, border: colors.primary, text: colors.primary },
   google: { bg: colors.google, border: colors.google, text: colors.onPrimary },
   secondary: { bg: colors.secondaryBg, border: colors.border, text: colors.textPrimary },
+  danger: { bg: colors.dangerButton, border: colors.dangerButton, text: colors.onPrimary },
 };
 
 const styles = StyleSheet.create({

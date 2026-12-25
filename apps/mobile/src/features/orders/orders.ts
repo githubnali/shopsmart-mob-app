@@ -157,6 +157,10 @@ export async function placeOrder(_paymentId: string): Promise<string> {
 /** An order can be cancelled only until it leaves for delivery. */
 export const canCancel = (order: Order) => order.status === 'PLACED' || order.status === 'READY';
 
+/** Still on its way, or being exchanged or returned. */
+export const isOngoing = (order: Order) =>
+  order.request ? order.request.expectedAt > Date.now() : order.status !== 'DELIVERED' && order.status !== 'CANCELLED';
+
 /** Return and exchange are possible for 7 days after delivery. */
 export const canSendBack = (order: Order) =>
   !order.request && !!order.times.DELIVERED && Date.now() - order.times.DELIVERED < RETURN_DAYS * DAY;

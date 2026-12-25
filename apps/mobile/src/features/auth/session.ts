@@ -41,7 +41,9 @@ const createUser = (fullName: string, email: string, phone = ''): User => ({
   },
 });
 
-let user = createUser('Kyle Garrick', 'kylegarrick@email.com', '9876543210'); // the person in the design
+const createSampleUser = () => createUser('Kyle Garrick', 'kylegarrick@email.com', '9876543210'); // the person in the design
+
+let user = createSampleUser();
 const listeners = new Set<() => void>();
 
 export const getUser = () => user;
@@ -55,6 +57,12 @@ export function updateUser(changes: Partial<User>) {
 export function startNewUser(fullName: string, email: string) {
   clearStores();
   updateUser(createUser(fullName, email));
+}
+
+/** Forgets everything after the account is deleted. The next test login finds the sample person, with nothing saved. */
+export function removeUser() {
+  clearStores();
+  updateUser(createSampleUser());
 }
 
 function subscribe(listener: () => void) {
