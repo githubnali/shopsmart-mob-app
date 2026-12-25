@@ -1,0 +1,118 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+
+import { FormScreen } from '@/components/FormScreen';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { showToast } from '@/components/Toast';
+import { Button } from '@/components/ui/Button';
+import { PhoneField } from '@/components/ui/PhoneField';
+import { TextField } from '@/components/ui/TextField';
+import { requestCode, saveName } from '@/features/account/accountApi';
+import { type Contact, setPendingChange } from '@/features/account/pendingChange';
+import { RecoveryPhones } from '@/features/account/RecoveryPhones';
+import { useUser } from '@/features/auth/session';
+import { checkEmail, checkFullName, checkPhone } from '@/features/auth/validation';
+import { colors, spacing, typography } from '@/theme/tokens';
+
+type Field = 'phone' | 'fullName' | 'email';
+
+/** Edit account (screens ACC-01 and ACC-04). A new phone or email is only saved after its code is entered. */
+export default function AccountScreen() {
+  const user = useUser();
+  const [phone, setPhone] = useState(user.phone);
+  const [fullName, setFullName] = useState(user.fullName);
+  const [email, setEmail] = useState(user.email);
+  const [visited, setVisited] = useState<Partial<Record<Field, boolean>>>({});
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const nameChanged = fullName.trim() !== user.fullName;
+  const contacts: Contact[] = [];
+  if (phone !== user.phone) contacts.push({ channel: 'phone', value: phone });
+  if (email.trim() !== user.email) contacts.push({ channel: 'email', value: email.trim() });
+
+  const errors = {
+    // Someone who signed up with an email may leave the phone empty.
+    phone: phone || user.phone ? checkPhone(phone) : undefined,
+    fullName: checkFullName(fullName),
+    email: checkEmail(email),
+  };
+  const canSave =
+    (nameChanged || contacts.length > 0) && !errors.phone && !errors.fullName && !errors.email;
+  const shownError = (field: Field) => (visited[field] ? errors[field] : undefined);
+  const leave = (field: Field) => setVisited((v) => ({ ...v, [field]: true }));
+
+  const save = async () => {
+    if (!canSave || saving) return;
+    setSaving(true);
+    setSaveError('');
+    try {
+      if (nameChanged) await saveName(fullName.trim());
+      if (contacts.length > 0) {
+        await requestCode(contacts[0]);
+        setPendingChange({ type: 'account', contacts });
+        router.push('/account/verify');
+      } else {
+        showToast({ title: 'Account details saved' });
+      }
+    } catch {
+      setSaveError('Something went wrong. Please try again.');
+    }
+    setSaving(false);
+  };
+
+  return (
+    <FormScreen
+      header={<ScreenHeader title="Account" fallback="/profile" />}
+      footer={
+        <View style={styles.footer}>
+          {!!saveError && (
+            <Text style={styles.error} accessibilityLiveRegion="polite">
+              {saveError}
+            </Text>
+          )}
+          <Button title="Save" onPress={save} disabled={!canSave} loading={saving} />
+        </View>
+      }>
+      <View style={styles.fields}>
+        <PhoneField
+          label="Phone"
+          value={phone}
+          onChange={setPhone}
+          onBlur={() => leave('phone')}
+          error={shownError('phone')}
+        />
+        <TextField
+          label="Full name"
+          placeholder="Enter your full name"
+          value={fullName}
+          onChangeText={setFullName}
+          onBlur={() => leave('fullName')}
+          error={shownError('fullName')}
+          autoComplete="name"
+          autoCapitalize="words"
+        />
+        <TextField
+          label="Email"
+          placeholder="Enter email"
+          value={email}
+          onChangeText={setEmail}
+          onBlur={() => leave('email')}
+          error={shownError('email')}
+          inputMode="email"
+          autoComplete="email"
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+      </View>
+      <RecoveryPhones phones={user.recoveryPhones} />
+    </FormScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  fields: { gap: 25, paddingTop: 29 },
+  footer: { gap: spacing.sm },
+  error: { ...typography.caption, color: colors.danger, textAlign: 'center' },
+});
