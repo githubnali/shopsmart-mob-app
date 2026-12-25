@@ -1,0 +1,113 @@
+import { Image } from 'expo-image';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { EmptyState } from '@/components/EmptyState';
+import { FormScreen } from '@/components/FormScreen';
+import { OptionSheet } from '@/components/OptionSheet';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { showToast } from '@/components/Toast';
+import { Button } from '@/components/ui/Button';
+import { IconButton } from '@/components/ui/IconButton';
+import { addToCart } from '@/features/cart/cart';
+import { getProduct, getSizes, type Product } from '@/features/catalog/catalogData';
+import { toggleWishlist, useWishlist } from '@/features/wishlist/wishlist';
+import { colors, fonts, radius, typography } from '@/theme/tokens';
+
+/** Products marked with a heart. No design: made in the same style. */
+export default function WishlistScreen() {
+  const ids = useWishlist();
+  const [choosing, setChoosing] = useState<Product>(); // the product that still needs a size
+  // The last one marked comes first.
+  const products = [...ids].reverse().flatMap((id) => getProduct(id) ?? []);
+
+  const move = (product: Product, size?: string) => {
+    addToCart(product.id, size);
+    toggleWishlist(product.id);
+    showToast({ title: 'Moved to cart', message: size ? `${product.title}, size ${size}` : product.title });
+  };
+
+  const sizes = choosing && getSizes(choosing);
+
+  return (
+    <FormScreen header={<ScreenHeader title="Wishlist" />}>
+      {products.length === 0 ? (
+        <EmptyState
+          title="Your wishlist is empty"
+          message="Tap the heart on a product to keep it here."
+          action={{ title: 'Start shopping', onPress: () => router.dismissTo('/home') }}
+        />
+      ) : (
+        <>
+          <Text style={styles.count}>
+            {products.length} {products.length === 1 ? 'item' : 'items'} saved
+          </Text>
+          <View style={styles.grid}>
+            {products.map((product) => (
+              <View key={product.id} style={styles.cell}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${product.title}, $${product.price}, ${product.merchant}`}
+                  onPress={() => router.push({ pathname: '/product/[id]', params: { id: product.id } })}
+                  style={({ pressed }) => pressed && styles.pressed}>
+                  <Image source={product.image} style={styles.photo} />
+                  <Text style={styles.title} numberOfLines={1}>
+                    {product.title}
+                  </Text>
+                  <Text style={styles.price}>${product.price}</Text>
+                </Pressable>
+                <View style={styles.heart}>
+                  <IconButton
+                    icon={require('@/assets/images/icons/heart-filled.png')}
+                    label={`Remove ${product.title} from wishlist`}
+                    onPress={() => toggleWishlist(product.id)}
+                  />
+                </View>
+                <Button
+                  title="Move to cart"
+                  variant="outline"
+                  size="small"
+                  onPress={() => (getSizes(product).main.length > 0 ? setChoosing(product) : move(product))}
+                />
+              </View>
+            ))}
+          </View>
+        </>
+      )}
+
+      {choosing && sizes && (
+        <OptionSheet
+          title="Choose a size"
+          message={choosing.title}
+          options={sizes.main}
+          confirmLabel="Move to cart"
+          onConfirm={async (size) => {
+            move(choosing, size);
+            setChoosing(undefined);
+          }}
+          onClose={() => setChoosing(undefined)}
+        />
+      )}
+    </FormScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  count: { ...typography.body, color: colors.textMuted, marginTop: 13 },
+  // Half the gap is on each side of every card, so a lone last card keeps its normal width.
+  grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -9.5, marginTop: 13, rowGap: 24 },
+  cell: { width: '50%', paddingHorizontal: 9.5, gap: 9 },
+  pressed: { opacity: 0.85 },
+  photo: { width: '100%', aspectRatio: 1, borderRadius: radius.lg, marginBottom: 10 },
+  title: { ...typography.body, fontFamily: fonts.semibold, lineHeight: 22 },
+  price: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 24, color: colors.textPrimary },
+  heart: {
+    position: 'absolute',
+    top: 8,
+    right: 17.5,
+    padding: 5,
+    borderRadius: radius.pill,
+    backgroundColor: colors.background,
+  },
+});
