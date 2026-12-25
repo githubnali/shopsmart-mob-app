@@ -30,6 +30,8 @@ function subscribe(listener: () => void) {
 /** Shows a short message near the top of whichever screen is open. It goes away by itself. */
 export const showToast = (toast: Toast) => setToast(toast);
 
+export const hideToast = () => setToast(null);
+
 /** Draws the message. Placed once, in the root layout. */
 export function ToastHost() {
   const insets = useSafeAreaInsets();
@@ -64,7 +66,7 @@ export function ToastHost() {
           icon={require('@/assets/images/icons/close.png')}
           label="Close message"
           color={colors.textSecondary}
-          onPress={() => setToast(null)}
+          onPress={hideToast}
         />
       </View>
     </View>

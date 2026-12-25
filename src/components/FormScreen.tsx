@@ -7,14 +7,16 @@ import { colors, spacing } from '@/theme/tokens';
 type FormScreenProps = {
   /** Stays at the top. */
   header: ReactNode;
-  /** Stays at the bottom, and moves up above the keyboard. */
-  footer: ReactNode;
+  /** Stays at the bottom, and moves up above the keyboard. Leave it out when there are no buttons. */
+  footer?: ReactNode;
   /** Scrolls between the header and footer when it does not fit. */
   children: ReactNode;
+  /** Draws a line above the footer, as in checkout. */
+  divider?: boolean;
 };
 
 /** Page layout shared by forms: fixed header, scrolling middle, fixed buttons at the bottom. */
-export function FormScreen({ header, footer, children }: FormScreenProps) {
+export function FormScreen({ header, footer, children, divider }: FormScreenProps) {
   const insets = useSafeAreaInsets();
   const keyboardOpen = useKeyboardOpen();
 
@@ -24,15 +26,23 @@ export function FormScreen({ header, footer, children }: FormScreenProps) {
         {header}
         <ScrollView
           style={styles.scroll}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[styles.content, !footer && { paddingBottom: insets.bottom + spacing.lg }]}
+          showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           alwaysBounceVertical={false}>
           {children}
         </ScrollView>
         {/* The keyboard already covers the phone's bottom bar, so no extra space is needed then. */}
-        <View style={[styles.footer, { paddingBottom: keyboardOpen ? spacing.lg : insets.bottom + spacing.md }]}>
-          {footer}
-        </View>
+        {!!footer && (
+          <View
+            style={[
+              styles.footer,
+              divider && styles.divider,
+              { paddingBottom: keyboardOpen ? spacing.lg : insets.bottom + spacing.md },
+            ]}>
+            {footer}
+          </View>
+        )}
       </View>
     </KeyboardAvoidingView>
   );
@@ -55,6 +65,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background, alignItems: 'center' },
   page: { flex: 1, width: '100%', maxWidth: 480 },
   scroll: { flex: 1 },
-  content: { paddingHorizontal: spacing.screen, paddingBottom: spacing.lg },
+  content: { flexGrow: 1, paddingHorizontal: spacing.screen, paddingBottom: spacing.lg },
   footer: { paddingHorizontal: spacing.screen, paddingTop: spacing.sm },
+  divider: { paddingTop: 15, borderTopWidth: 1, borderTopColor: colors.border },
 });

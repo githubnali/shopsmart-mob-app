@@ -21,6 +21,12 @@ export const colors = {
   delete: '#FF1B1B', // bin icon
   toggleOn: '#5B4EED',
   toggleTrackOn: '#ADA6F6',
+  progress: '#776CF0', // ring on the current step of an order
+  progressPale: '#BCB6F8', // ring on the steps still to come
+  coral: '#FFA2A2', // sliders, "More" circle on Search
+  track: '#ECEEEF', // sliders, "Smart search" tile
+  badge: '#FF1B1B', // number of active filters
+  tipBg: '#FFDA96', // "How to prepare your item"
 
   textPrimary: '#172B33',
   textSecondary: '#4B6570',

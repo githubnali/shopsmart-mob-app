@@ -3,7 +3,7 @@ import { Tabs } from 'expo-router/js-tabs';
 import { TabBar } from '@/components/TabBar';
 import { colors } from '@/theme/tokens';
 
-/** The five main screens. The order here is the order in the bottom menu. */
+/** The main screens. Search and Cart are also in the bottom menu, but open as pages of their own. */
 export default function TabsLayout() {
   return (
     <Tabs
@@ -11,8 +11,6 @@ export default function TabsLayout() {
       screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.background } }}>
       <Tabs.Screen name="home" />
       <Tabs.Screen name="orders" />
-      <Tabs.Screen name="search" />
-      <Tabs.Screen name="cart" />
       <Tabs.Screen name="profile" />
     </Tabs>
   );

@@ -5,18 +5,20 @@ import { colors, fonts, radius, typography } from '@/theme/tokens';
 
 type TextFieldProps = Omit<TextInputProps, 'style'> & {
   label: string;
+  /** Leaves the label out of sight, but screen readers still read it. */
+  hideLabel?: boolean;
   /** Message shown in red under the field. */
   error?: string;
   ref?: Ref<TextInputInstance>;
 };
 
 /** A labelled text box. Its border turns dark while typing and red when there is an error. */
-export function TextField({ label, error, ref, onFocus, onBlur, ...inputProps }: TextFieldProps) {
+export function TextField({ label, hideLabel, error, ref, onFocus, onBlur, ...inputProps }: TextFieldProps) {
   const [focused, setFocused] = useState(false);
 
   return (
     <View>
-      <Text style={fieldStyles.label}>{label}</Text>
+      {!hideLabel && <Text style={fieldStyles.label}>{label}</Text>}
       <TextInput
         ref={ref}
         accessibilityLabel={label}

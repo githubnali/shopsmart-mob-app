@@ -1,4 +1,5 @@
 import { Image, type ImageProps } from 'expo-image';
+import { router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -9,17 +10,28 @@ type Tab = {
   icon: ImageProps['source'];
   /** Filled version, shown while the tab is open. */
   activeIcon?: ImageProps['source'];
+  /** Opens this page over the main screens, instead of switching to a tab. */
+  open?: () => void;
 };
 
+/** In the order they are shown. */
 const tabs: Record<string, Tab> = {
   home: {
     label: 'Home',
     icon: require('@/assets/images/icons/home-outline.png'),
     activeIcon: require('@/assets/images/icons/home.png'),
   },
-  orders: { label: 'Orders', icon: require('@/assets/images/icons/orders.png') },
-  search: { label: 'Search', icon: require('@/assets/images/icons/search.png') },
-  cart: { label: 'Cart', icon: require('@/assets/images/icons/cart.png') },
+  orders: {
+    label: 'Orders',
+    icon: require('@/assets/images/icons/orders.png'),
+    activeIcon: require('@/assets/images/icons/orders-filled.png'),
+  },
+  search: {
+    label: 'Search',
+    icon: require('@/assets/images/icons/search.png'),
+    open: () => router.push('/search'),
+  },
+  cart: { label: 'Cart', icon: require('@/assets/images/icons/cart.png'), open: () => router.push('/cart') },
   profile: {
     label: 'Profile',
     icon: require('@/assets/images/icons/profile.png'),
@@ -32,27 +44,28 @@ export function TabBar({ state, emitter, navigateToTab, insets }: BottomTabBarPr
   return (
     <View style={[styles.bar, { paddingBottom: insets.bottom }]} accessibilityRole="tablist">
       <View style={styles.row}>
-        {state.routes.map((route, index) => {
-          const tab = tabs[route.name];
-          if (!tab) return null;
+        {Object.entries(tabs).map(([name, tab]) => {
+          const index = state.routes.findIndex((route) => route.name === name);
           const active = state.index === index;
           const color = active ? colors.primary : colors.textSecondary;
 
           const press = () => {
+            if (tab.open) return tab.open();
+            const route = state.routes[index];
             const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
             if (!active && !event.defaultPrevented) navigateToTab(route.key);
           };
 
           return (
             <Pressable
-              key={route.key}
+              key={name}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
               accessibilityLabel={tab.label}
               onPress={press}
               style={styles.tab}>
               {active && <View style={styles.activeLine} />}
-              {route.name === 'search' ? (
+              {name === 'search' ? (
                 <View style={styles.searchButton}>
                   <Image source={tab.icon} style={styles.icon} tintColor={colors.onPrimary} />
                 </View>

@@ -5,7 +5,7 @@ import type { ImageProps } from 'expo-image';
 type Picture = ImageProps['source'];
 
 export type Category = { id: string; name: string; image: Picture };
-export type TrendingItem = { id: string; title: string; discount: number; seller: string; image: Picture };
+export type TrendingItem = { id: string; productId: string; title: string; discount: number; seller: string; image: Picture };
 export type Brand = { id: string; name: string; discount: number; background: Picture };
 
 export const categories: Category[] = [
@@ -18,17 +18,17 @@ export const categories: Category[] = [
 const deal = { discount: 50, seller: 'Gildan super store' };
 
 const homePicks: TrendingItem[] = [
-  { id: 't1', title: 'Buy menswear', ...deal, image: require('@/assets/images/home/trend-1.jpg') },
-  { id: 't2', title: 'Buy menswear', ...deal, image: require('@/assets/images/home/trend-2.jpg') },
+  { id: 't1', productId: 'p6', title: 'Buy menswear', ...deal, image: require('@/assets/images/home/trend-1.jpg') },
+  { id: 't2', productId: 'p5', title: 'Buy menswear', ...deal, image: require('@/assets/images/home/trend-2.jpg') },
 ];
 
 const morePicks: TrendingItem[] = [
-  { id: 't3', title: 'Buy womenswear', ...deal, image: require('@/assets/images/home/trend-3.jpg') },
-  { id: 't4', title: 'Buy womenswear', ...deal, image: require('@/assets/images/home/trend-4.jpg') },
-  { id: 't5', title: 'Buy womenswear', ...deal, image: require('@/assets/images/home/trend-5.jpg') },
-  { id: 't6', title: 'Buy womenswear', ...deal, image: require('@/assets/images/home/trend-6.jpg') },
-  { id: 't7', title: 'Buy womenswear', ...deal, image: require('@/assets/images/home/trend-7.jpg') },
-  { id: 't8', title: 'Buy womenswear', ...deal, image: require('@/assets/images/home/trend-8.jpg') },
+  { id: 't3', productId: 'p7', title: 'Buy womenswear', ...deal, image: require('@/assets/images/home/trend-3.jpg') },
+  { id: 't4', productId: 'p8', title: 'Buy womenswear', ...deal, image: require('@/assets/images/home/trend-4.jpg') },
+  { id: 't5', productId: 'p9', title: 'Buy womenswear', ...deal, image: require('@/assets/images/home/trend-5.jpg') },
+  { id: 't6', productId: 'p10', title: 'Buy womenswear', ...deal, image: require('@/assets/images/home/trend-6.jpg') },
+  { id: 't7', productId: 'p26', title: 'Buy womenswear', ...deal, image: require('@/assets/images/home/trend-7.jpg') },
+  { id: 't8', productId: 'p11', title: 'Buy womenswear', ...deal, image: require('@/assets/images/home/trend-8.jpg') },
 ];
 
 /** The "Trending now" row on Home. */

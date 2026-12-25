@@ -6,8 +6,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { categories } from '@/features/home/homeData';
 import { colors, radius, spacing, typography } from '@/theme/tokens';
 
-/** The round category pictures on Home, ending with "More". */
-export function CategoryRow() {
+/** The round category pictures on Home and Search, ending with "More". `coral` colours that last circle. */
+export function CategoryRow({ coral }: { coral?: boolean }) {
   return (
     <View style={styles.row}>
       {categories.map((category) => (
@@ -19,7 +19,13 @@ export function CategoryRow() {
         </CategoryButton>
       ))}
       <CategoryButton name="More" label="More categories" onPress={() => router.push('/categories')}>
-        <Image source={require('@/assets/images/icons/more.png')} style={styles.more} tintColor={colors.primary} />
+        <View style={[styles.fill, styles.moreCircle, coral && styles.coral]}>
+          <Image
+            source={require('@/assets/images/icons/more.png')}
+            style={styles.more}
+            tintColor={coral ? colors.onPrimary : colors.primary}
+          />
+        </View>
       </CategoryButton>
     </View>
   );
@@ -64,6 +70,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   fill: { width: '100%', height: '100%' },
+  moreCircle: { alignItems: 'center', justifyContent: 'center' },
+  coral: { backgroundColor: colors.coral },
   more: { width: 24, height: 24 },
   // The label may use the gap beside its circle, so "Gadgets" is not cut short on small phones.
   label: { alignSelf: 'stretch', marginTop: 5, marginHorizontal: -6 },

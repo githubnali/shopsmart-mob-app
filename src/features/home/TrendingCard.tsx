@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 
-import { openComingSoon } from '@/features/home/openComingSoon';
 import type { TrendingItem } from '@/features/home/homeData';
 import { fonts, radius, typography } from '@/theme/tokens';
 
@@ -11,7 +11,7 @@ export function TrendingCard({ item, style }: { item: TrendingItem; style?: Styl
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${item.title}, ${item.discount}% off from ${item.seller}`}
-      onPress={() => openComingSoon('Product details')}
+      onPress={() => router.push({ pathname: '/product/[id]', params: { id: item.productId } })}
       style={({ pressed }) => [style, pressed && styles.pressed]}>
       <Image source={item.image} style={styles.image} />
       <Text style={styles.text} numberOfLines={1}>

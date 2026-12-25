@@ -10,19 +10,28 @@ import { IconButton } from '@/components/ui/IconButton';
 import { signOut } from '@/features/auth/authApi';
 import { leaveApp } from '@/features/auth/enterApp';
 import { useUser } from '@/features/auth/session';
+import { useAddresses } from '@/features/checkout/addresses';
+import { useCards } from '@/features/checkout/cards';
 import { openComingSoon } from '@/features/home/openComingSoon';
 import { MenuRow } from '@/features/profile/MenuRow';
-import { profileSummary } from '@/features/profile/profileData';
+import { useOrders } from '@/features/orders/orders';
 import { CompactProfileHeader, ProfileHeader } from '@/features/profile/ProfileHeader';
 import { colors, fonts, spacing, typography } from '@/theme/tokens';
 
 /** How far the page scrolls before the name in the large header is out of sight. */
 const COLLAPSE_AT = 130;
 
+/** "Work, Home +1" */
+const shortList = (names: string[]) =>
+  names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : '');
+
 /** Profile menu (screen PRF-01). */
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const user = useUser();
+  const orderCount = useOrders().length;
+  const { addresses } = useAddresses();
+  const cardCount = useCards().length;
   const [collapsed, setCollapsed] = useState(false);
   const [askSignOut, setAskSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -62,15 +71,15 @@ export default function ProfileScreen() {
           <MenuRow
             icon={require('@/assets/images/icons/orders.png')}
             title="Orders"
-            value={profileSummary.orders}
+            value={orderCount ? String(orderCount) : undefined}
             onPress={() => router.navigate('/orders')}
           />
           <MenuRow
             icon={require('@/assets/images/icons/address-book.png')}
             title="Delivery addresses"
-            value={profileSummary.addresses}
+            value={shortList(addresses.map((address) => address.label))}
             last
-            onPress={() => openComingSoon('Delivery addresses')}
+            onPress={() => router.push({ pathname: '/checkout/address', params: { from: 'profile' } })}
           />
 
           <Text style={styles.heading} accessibilityRole="header">
@@ -79,7 +88,7 @@ export default function ProfileScreen() {
           <MenuRow
             icon={require('@/assets/images/icons/card.png')}
             title="Payment methods"
-            value={profileSummary.paymentMethods}
+            value={cardCount ? String(cardCount) : undefined}
             onPress={() => openComingSoon('Payment methods')}
           />
           <MenuRow

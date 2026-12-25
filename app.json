@@ -32,6 +32,23 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Shopsmart uses the camera so you can search for products by taking a photo.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Shopsmart uses the photo you choose to find similar products.",
+          "cameraPermission": "Shopsmart uses the camera so you can search for products by taking a photo.",
+          "microphonePermission": false
+        }
       ]
     ],
     "experiments": {

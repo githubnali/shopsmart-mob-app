@@ -1,19 +1,14 @@
-import { Image, type ImageProps } from 'expo-image';
-import { useState } from 'react';
+import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { IconButton } from '@/components/ui/IconButton';
 import type { Product } from '@/features/catalog/catalogData';
-import { openComingSoon } from '@/features/home/openComingSoon';
+import { merchantLogos } from '@/features/catalog/merchantLogos';
+import { toggleWishlist, useWishlist } from '@/features/wishlist/wishlist';
 import { colors, fonts, radius, spacing, typography } from '@/theme/tokens';
 
-/** Taken from the design. Get each shop's permission before launch. A shop without a logo shows only its name. */
-const merchantLogos: Record<string, ImageProps['source']> = {
-  Myntra: require('@/assets/images/merchants/myntra.png'),
-  Amazon: require('@/assets/images/merchants/amazon.png'),
-};
-
-const openProduct = () => openComingSoon('Product details');
+const openProduct = (id: string) => router.push({ pathname: '/product/[id]', params: { id } });
 
 /** Product with the photo on top, for the two-column view. */
 export function ProductGridCard({ product }: { product: Product }) {
@@ -21,7 +16,7 @@ export function ProductGridCard({ product }: { product: Product }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${product.title}, $${product.price}, ${product.merchant}`}
-      onPress={openProduct}
+      onPress={() => openProduct(product.id)}
       style={({ pressed }) => pressed && styles.pressed}>
       <Image source={product.image} style={styles.gridImage} />
       <Text style={styles.title} numberOfLines={2}>
@@ -44,14 +39,14 @@ export function ProductGridCard({ product }: { product: Product }) {
 
 /** Product with the photo on the left and a heart, for the list view. */
 export function ProductListCard({ product }: { product: Product }) {
-  const [liked, setLiked] = useState(false); // becomes a real wishlist when that screen is built
+  const liked = useWishlist().includes(product.id);
 
   return (
     <View style={styles.listCard}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${product.title}, $${product.price}, on ${product.merchant}`}
-        onPress={openProduct}
+        onPress={() => openProduct(product.id)}
         style={({ pressed }) => [styles.listMain, pressed && styles.pressed]}>
         <Image source={product.image} style={styles.listImage} />
         <View style={styles.listText}>
@@ -77,7 +72,7 @@ export function ProductListCard({ product }: { product: Product }) {
           icon={liked ? require('@/assets/images/icons/heart-filled.png') : require('@/assets/images/icons/heart.png')}
           label={liked ? `Remove ${product.title} from wishlist` : `Add ${product.title} to wishlist`}
           color={liked ? colors.primary : colors.iconMuted}
-          onPress={() => setLiked(!liked)}
+          onPress={() => toggleWishlist(product.id)}
         />
       </View>
     </View>
