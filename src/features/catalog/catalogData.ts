@@ -33,7 +33,6 @@ export type Product = {
   image: ImageProps['source'];
   /** Photos on the product page, when there are more than `image`. */
   gallery?: ImageProps['source'][];
-  rating?: { score: number; reviews: number };
 };
 
 export type CategoryGroup = { name: string; items: { name: string; tag: string }[] };
@@ -91,17 +90,20 @@ const listingTitles: Record<string, string> = {
   womens: 'Womenswear',
   kids: 'Kidswear',
   gadgets: 'Earphones',
-  menswire: 'Menswire',
-  alphamale: 'Alphamale',
-  trendora: 'Trendora',
 };
 
 export function getListingTitle(tag: string) {
   const item = categoryGroups.flatMap((group) => group.items).find((entry) => entry.tag === tag);
-  return listingTitles[tag] ?? item?.name ?? 'Products';
+  const brand = products.find((product) => brandTag(product.brand) === tag)?.brand;
+  return listingTitles[tag] ?? item?.name ?? brand ?? 'Products';
 }
 
-export const getProducts = (tag: string) => products.filter((product) => product.tags.includes(tag));
+/** "Little Loom" -> "little-loom", for the address of a brand's listing. */
+export const brandTag = (brand: string) => brand.toLowerCase().replace(/\s+/g, '-');
+
+/** Products of a category or a brand. */
+export const getProducts = (tag: string) =>
+  products.filter((product) => product.tags.includes(tag) || brandTag(product.brand) === tag);
 
 export const getAllProducts = () => products;
 
@@ -137,7 +139,6 @@ const products: Product[] = [
     image: plainTshirt,
     // The design has five photos but shows only the first, so it stands in for the other four.
     gallery: [plainTshirt, plainTshirt, plainTshirt, plainTshirt, plainTshirt],
-    rating: { score: 3.5, reviews: 174 },
   },
   {
     id: 'p22',

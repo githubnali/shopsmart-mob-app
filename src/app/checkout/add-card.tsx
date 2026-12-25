@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -27,6 +27,8 @@ type Field = 'number' | 'expiry' | 'cvv';
  * When payments are real, the payment company's own fields replace these three boxes (see cards.ts).
  */
 export default function AddCardScreen() {
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const fallback = from === 'profile' ? '/payment-methods' : '/checkout/payment';
   const [number, setNumber] = useState('');
   const [expiry, setExpiry] = useState('');
   const [cvv, setCvv] = useState('');
@@ -56,9 +58,9 @@ export default function AddCardScreen() {
         expiry,
         label: labelOf(label),
       });
-      selectPayment(card.id);
+      if (from !== 'profile') selectPayment(card.id);
       if (router.canGoBack()) router.back();
-      else router.replace('/checkout/payment');
+      else router.replace(fallback);
     } catch {
       showToast({ title: 'Could not add the card. Please try again.', tone: 'error' });
       setSaving(false);
@@ -67,7 +69,7 @@ export default function AddCardScreen() {
 
   return (
     <FormScreen
-      header={<ScreenHeader title="Add Credit or Debit Card" fallback="/checkout/payment" />}
+      header={<ScreenHeader title="Add Credit or Debit Card" fallback={fallback} />}
       footer={<Button title="Add" onPress={save} disabled={!canSave} loading={saving} />}>
       <View style={styles.fields}>
         <TextField

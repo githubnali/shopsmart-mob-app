@@ -8,7 +8,6 @@ import { useUser } from '@/features/auth/session';
 import { BrandCard } from '@/features/home/BrandCard';
 import { CategoryRow } from '@/features/home/CategoryRow';
 import { brands, trendingPreview } from '@/features/home/homeData';
-import { openComingSoon } from '@/features/home/openComingSoon';
 import { PromoBanner } from '@/features/home/PromoBanner';
 import { Section } from '@/features/home/Section';
 import { TrendingCard } from '@/features/home/TrendingCard';
@@ -50,7 +49,7 @@ export default function HomeScreen() {
           title="Brands"
           subtitle="Brands you may like"
           gap={spacing.lg}
-          onSeeMore={() => openComingSoon('Brands')}>
+          onSeeMore={() => router.push('/brands')}>
           {brands.map((brand) => (
             <BrandCard key={brand.id} brand={brand} />
           ))}

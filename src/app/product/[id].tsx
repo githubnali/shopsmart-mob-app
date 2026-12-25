@@ -13,7 +13,7 @@ import { Chip } from '@/components/ui/Chip';
 import { addToCart, useCart } from '@/features/cart/cart';
 import { getProduct, getSizes, type Product } from '@/features/catalog/catalogData';
 import { merchantLogos } from '@/features/catalog/merchantLogos';
-import { openComingSoon } from '@/features/home/openComingSoon';
+import { useRating } from '@/features/reviews/reviews';
 import { toggleWishlist, useWishlist } from '@/features/wishlist/wishlist';
 import { colors, fonts, radius, spacing, typography } from '@/theme/tokens';
 
@@ -35,6 +35,7 @@ export default function ProductScreen() {
 function ProductDetails({ product }: { product: Product }) {
   const sizes = getSizes(product);
   const liked = useWishlist().includes(product.id);
+  const rating = useRating(product);
   const { lines } = useCart();
   const [size, setSize] = useState<string>();
   const [showMore, setShowMore] = useState(false);
@@ -110,11 +111,11 @@ function ProductDetails({ product }: { product: Product }) {
       </View>
 
       <View style={styles.details}>
-        {product.rating && (
+        {rating && (
           <Pressable
             accessibilityRole="button"
             hitSlop={8}
-            onPress={() => openComingSoon('Reviews')}
+            onPress={() => router.push({ pathname: '/reviews/[id]', params: { id: product.id } })}
             style={styles.rating}>
             <Image
               source={require('@/assets/images/icons/star-filled.png')}
@@ -122,7 +123,7 @@ function ProductDetails({ product }: { product: Product }) {
               tintColor={colors.success}
             />
             <Text style={styles.ratingText}>
-              {product.rating.score} · See all {product.rating.reviews} reviews
+              {rating.score} · {rating.count === 1 ? 'See 1 review' : `See all ${rating.count} reviews`}
             </Text>
           </Pressable>
         )}

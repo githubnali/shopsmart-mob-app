@@ -13,7 +13,6 @@ import { CartRow } from '@/features/cart/CartRow';
 import { type CartLine, removeFromCart, useCart } from '@/features/cart/cart';
 import { addressLines, addressTitle, useAddresses } from '@/features/checkout/addresses';
 import { AddressText } from '@/features/checkout/AddressText';
-import { openComingSoon } from '@/features/home/openComingSoon';
 import { colors, fonts, spacing, typography } from '@/theme/tokens';
 
 /** Cart with the bill (screen CART-01). */
@@ -85,34 +84,36 @@ export default function CartScreen() {
         ))}
       </View>
 
-      {coupon && (
-        <>
-          <Text style={styles.heading} accessibilityRole="header">
-            Offers
-          </Text>
-          <View style={styles.offer}>
-            <Image source={require('@/assets/images/checkout/offer.png')} style={styles.badge} />
-            <View style={styles.offerText}>
-              <Text style={styles.code}>{coupon.code}</Text>
-              <Text style={styles.saved}>
-                You have <Text style={styles.savedAmount}>saved ${bill.discount}</Text>
-              </Text>
-            </View>
-            <View style={styles.offerRight}>
-              <View style={styles.applied}>
-                <Text style={styles.appliedText}>Applied</Text>
-                <Image
-                  source={require('@/assets/images/icons/check.png')}
-                  style={styles.appliedIcon}
-                  tintColor={colors.success}
-                />
-              </View>
-              <Pressable accessibilityRole="button" hitSlop={10} onPress={() => openComingSoon('Offers')}>
-                <Text style={styles.viewAll}>View all</Text>
-              </Pressable>
-            </View>
+      <Text style={styles.heading} accessibilityRole="header">
+        Offers
+      </Text>
+      {coupon ? (
+        <View style={styles.offer}>
+          <Image source={require('@/assets/images/checkout/offer.png')} style={styles.badge} />
+          <View style={styles.offerText}>
+            <Text style={styles.code}>{coupon.code}</Text>
+            <Text style={styles.saved}>
+              You have <Text style={styles.savedAmount}>saved ${bill.discount}</Text>
+            </Text>
           </View>
-        </>
+          <View style={styles.offerRight}>
+            <View style={styles.applied}>
+              <Text style={styles.appliedText}>Applied</Text>
+              <Image
+                source={require('@/assets/images/icons/check.png')}
+                style={styles.appliedIcon}
+                tintColor={colors.success}
+              />
+            </View>
+            <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push('/offers')}>
+              <Text style={styles.viewAll}>View all</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : (
+        <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push('/offers')} style={styles.seeOffers}>
+          <Text style={styles.viewAll}>See offers and enter a code</Text>
+        </Pressable>
       )}
 
       <View style={styles.bill}>
@@ -153,6 +154,7 @@ const styles = StyleSheet.create({
   applied: { flexDirection: 'row', alignItems: 'center' },
   appliedText: { ...typography.caption, lineHeight: 20, color: colors.success },
   appliedIcon: { width: 14, height: 14, marginLeft: 3 },
+  seeOffers: { marginTop: 10, alignSelf: 'flex-start' },
   viewAll: { ...typography.body, fontFamily: fonts.semibold, color: colors.primary },
 
   bill: { marginTop: 17, marginHorizontal: -4, paddingHorizontal: 4, paddingTop: 16, borderTopWidth: 1, borderTopColor: colors.border },

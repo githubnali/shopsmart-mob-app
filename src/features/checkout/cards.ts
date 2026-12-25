@@ -25,6 +25,8 @@ export async function saveCard(card: Omit<SavedCard, 'id'>): Promise<SavedCard> 
   return saved;
 }
 
+export const removeCard = (id: string) => store.set(store.get().filter((card) => card.id !== id));
+
 const digitsOf = (text: string) => text.replace(/\D/g, '');
 
 export function getBrand(number: string): CardBrand {

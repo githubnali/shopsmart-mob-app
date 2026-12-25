@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { MenuSheet } from '@/components/MenuSheet';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { IconButton } from '@/components/ui/IconButton';
 import { signOut } from '@/features/auth/authApi';
@@ -12,7 +13,6 @@ import { leaveApp } from '@/features/auth/enterApp';
 import { useUser } from '@/features/auth/session';
 import { useAddresses } from '@/features/checkout/addresses';
 import { useCards } from '@/features/checkout/cards';
-import { openComingSoon } from '@/features/home/openComingSoon';
 import { MenuRow } from '@/features/profile/MenuRow';
 import { useOrders } from '@/features/orders/orders';
 import { CompactProfileHeader, ProfileHeader } from '@/features/profile/ProfileHeader';
@@ -33,6 +33,7 @@ export default function ProfileScreen() {
   const { addresses } = useAddresses();
   const cardCount = useCards().length;
   const [collapsed, setCollapsed] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [askSignOut, setAskSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -54,7 +55,7 @@ export default function ProfileScreen() {
           <IconButton
             icon={require('@/assets/images/icons/more.png')}
             label="More options"
-            onPress={() => openComingSoon('More options')}
+            onPress={() => setMenuOpen(true)}
           />
         }
       />
@@ -89,7 +90,7 @@ export default function ProfileScreen() {
             icon={require('@/assets/images/icons/card.png')}
             title="Payment methods"
             value={cardCount ? String(cardCount) : undefined}
-            onPress={() => openComingSoon('Payment methods')}
+            onPress={() => router.push('/payment-methods')}
           />
           <MenuRow
             icon={require('@/assets/images/icons/bell.png')}
@@ -104,12 +105,12 @@ export default function ProfileScreen() {
           <MenuRow
             icon={require('@/assets/images/icons/star.png')}
             title="Rate our App"
-            onPress={() => openComingSoon('Rate our App')}
+            onPress={() => router.push('/rate')}
           />
           <MenuRow
             icon={require('@/assets/images/icons/info.png')}
             title="About"
-            onPress={() => openComingSoon('About')}
+            onPress={() => router.push('/about')}
           />
           <MenuRow
             icon={require('@/assets/images/icons/power.png')}
@@ -129,6 +130,29 @@ export default function ProfileScreen() {
           </View>
         )}
       </View>
+
+      {menuOpen && (
+        <MenuSheet
+          onClose={() => setMenuOpen(false)}
+          items={[
+            {
+              icon: require('@/assets/images/icons/pencil.png'),
+              title: 'Edit profile',
+              onPress: openAccount,
+            },
+            {
+              icon: require('@/assets/images/icons/heart.png'),
+              title: 'Wishlist',
+              onPress: () => router.push('/wishlist'),
+            },
+            {
+              icon: require('@/assets/images/icons/bell.png'),
+              title: 'Messages from Shopsmart',
+              onPress: () => router.push('/inbox'),
+            },
+          ]}
+        />
+      )}
 
       <ConfirmDialog
         visible={askSignOut}

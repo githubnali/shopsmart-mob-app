@@ -1,5 +1,6 @@
 import { finishCart, getCartItems } from '@/features/cart/cart';
 import { type Address, addressLines, addressTitle, getSelectedAddress } from '@/features/checkout/addresses';
+import { notify } from '@/features/inbox/inbox';
 import { dayFromNow } from '@/utils/date';
 import { createStore } from '@/utils/store';
 
@@ -144,6 +145,12 @@ export async function placeOrder(_paymentId: string): Promise<string> {
   );
   store.set([...orders, ...store.get()]);
   finishCart();
+  notify({
+    category: 'SHIPMENTS',
+    title: 'Order placed',
+    text: `We have your order #${number}. We will tell you when it is on the way.`,
+    link: '/orders',
+  });
   return number;
 }
 
@@ -157,6 +164,12 @@ export const canSendBack = (order: Order) =>
 export async function cancelOrder(id: string, _reason: string): Promise<void> {
   await wait(600);
   change(id, { status: 'CANCELLED' });
+  notify({
+    category: 'SHIPMENTS',
+    title: 'Order cancelled',
+    text: 'Anything you paid goes back the way you paid it.',
+    link: { pathname: '/order/[id]', params: { id } },
+  });
 }
 
 export async function requestReturn(id: string, reason: string): Promise<void> {

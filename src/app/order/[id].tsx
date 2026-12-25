@@ -20,6 +20,7 @@ import {
   useOrders,
 } from '@/features/orders/orders';
 import { Timeline } from '@/features/orders/Timeline';
+import { useOwnReview } from '@/features/reviews/reviews';
 import { colors, fonts, spacing, typography } from '@/theme/tokens';
 import { formatDate, formatWeekday } from '@/utils/date';
 
@@ -31,6 +32,7 @@ export default function TrackOrderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const order = useOrders().find((item) => item.id === id);
   const product = order && getProduct(order.productId);
+  const reviewed = !!useOwnReview(order?.productId ?? '');
   const [sheet, setSheet] = useState<'cancel' | 'exchange' | 'return'>();
 
   if (!order || !product) {
@@ -78,6 +80,13 @@ export default function TrackOrderScreen() {
         </>
       )}
 
+      {order.status === 'DELIVERED' && (
+        <Button
+          title={reviewed ? 'Edit your review' : 'Review this product'}
+          onPress={() => router.push({ pathname: '/reviews/write/[id]', params: { id: product.id } })}
+          style={styles.action}
+        />
+      )}
       {canCancel(order) && (
         <Button title="Cancel order" variant="outline" onPress={() => setSheet('cancel')} style={styles.action} />
       )}
