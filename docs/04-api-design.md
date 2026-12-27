@@ -128,7 +128,7 @@ Errors: `409 EMAIL_TAKEN` (when the existing account is unverified, the server r
 ```
 
 #### `POST /auth/token/refresh`
-`{ "refreshToken": "rt_…" }` → `200 { accessToken, refreshToken, accessTokenExpiresIn }`. Reuse of a rotated token returns `401` and revokes the whole session family.
+`{ "refreshToken": "rt_…" }` → `200 { accessToken, refreshToken, accessTokenExpiresIn }`. Reuse of a rotated token returns `401` and revokes the whole session family, except within 30 seconds of its first use, so that the app can retry when the answer was lost.
 
 ### 3.3 Me / profile
 

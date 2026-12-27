@@ -151,7 +151,6 @@ CREATE TABLE sessions (                        -- refresh-token families
   id                 uuid PRIMARY KEY,
   user_id            uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   refresh_token_hash text NOT NULL UNIQUE,     -- current token in the family
-  previous_token_hash text,                    -- for reuse detection
   device_id          text,
   device_name        text,
   ip                 inet,
@@ -163,6 +162,13 @@ CREATE TABLE sessions (                        -- refresh-token families
   created_at         timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX ON sessions (user_id) WHERE revoked_at IS NULL;
+
+CREATE TABLE used_refresh_tokens (             -- for reuse detection: every token already swapped, not only the last
+  token_hash  text PRIMARY KEY,
+  session_id  uuid NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  used_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ON used_refresh_tokens (session_id);
 
 CREATE TABLE recovery_phones (
   id              uuid PRIMARY KEY,

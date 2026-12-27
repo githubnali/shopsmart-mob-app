@@ -1,0 +1,8 @@
+node_modules/
+dist/
+
+# Passwords for this computer. Never commit them.
+.env
+
+# The test database's own files
+.local-db/

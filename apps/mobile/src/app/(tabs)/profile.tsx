@@ -41,8 +41,7 @@ export default function ProfileScreen() {
 
   const confirmSignOut = async () => {
     setSigningOut(true);
-    // Sign out on this phone even if the server cannot be reached.
-    await signOut().catch(() => {});
+    await signOut();
     setAskSignOut(false);
     leaveApp();
   };

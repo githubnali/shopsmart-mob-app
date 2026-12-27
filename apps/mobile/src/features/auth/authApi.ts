@@ -1,43 +1,70 @@
-/**
- * TEST STAND-IN for the server. Nothing is sent, saved or emailed.
- * When the backend exists, replace the bodies with real calls and keep the names:
- *   signUp     -> POST /v1/auth/signup
- *   logIn      -> POST /v1/auth/login
- *   verifyCode -> POST /v1/auth/otp/verify
- *   resendCode -> POST /v1/auth/otp/resend
- *   requestPasswordReset -> POST /v1/auth/password/forgot
- *   verifyResetCode      -> POST /v1/auth/otp/verify
- *   resetPassword        -> POST /v1/auth/password/reset
- *   signOut    -> POST /v1/auth/logout, and delete the saved login tokens
- */
-import { startNewUser } from './session';
+import { ApiProblem, call, callPublic, forgetTokens, onLoginEnded, readTokens, saveTokens } from '@/api/client';
+import { showToast } from '@/components/Toast';
 
-const TEST_CODE = '0001';
-const TEST_RESET_TOKEN = 'test-reset-token';
-let testPassword = 'Password1'; // works with any email or phone; "Reset password" changes it until the app reloads
+import { leaveApp } from './enterApp';
+import { isLoggedIn, type ServerUser, startLogin } from './session';
 
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** Signing up, logging in and logging out on the server. Resetting a password is still a stand-in: see below. */
 
 export type SignUpDetails = { fullName: string; email: string; password: string };
 
-export async function signUp(details: SignUpDetails): Promise<void> {
-  await wait(800);
-  startNewUser(details.fullName, details.email);
+/** The server is waiting for the code it sent. The id goes back together with the code. */
+type SentCode = { challengeId: string };
+type Session = { accessToken: string; refreshToken: string; user: ServerUser & { isNewUser: boolean } };
+
+/** The sign-up screen lets nobody through without agreeing to the terms. */
+export const signUp = (details: SignUpDetails) =>
+  callPublic<SentCode>('/auth/signup', { ...details, termsAccepted: true });
+
+export const resendCode = (challengeId: string) => callPublic<SentCode>('/auth/otp/resend', { challengeId });
+
+/** Checks the emailed code. When it is right, the new person is logged in. */
+export async function verifyCode(challengeId: string, code: string) {
+  await open(await callPublic<Session>('/auth/otp/verify', { challengeId, code }));
 }
 
-export async function logIn(_identifier: string, password: string): Promise<{ ok: boolean }> {
-  await wait(800);
-  return { ok: password === testPassword };
+export async function logIn(identifier: string, password: string) {
+  await open(await callPublic<Session>('/auth/login', { identifier, password }));
 }
 
-export async function verifyCode(_email: string, code: string): Promise<{ ok: boolean }> {
-  await wait(1500);
-  return { ok: code === TEST_CODE };
+/** Logs out on this phone, even when the server cannot be reached. */
+export async function signOut() {
+  await call('POST', '/auth/logout').catch(() => {});
+  await forgetTokens();
 }
 
-export async function resendCode(_email: string): Promise<void> {
-  await wait(500);
+/** Runs once when the app opens: is someone still logged in from last time? */
+export async function restoreLogin() {
+  onLoginEnded(() => {
+    if (!isLoggedIn()) return;
+    leaveApp();
+    showToast({ title: 'Please log in again', message: 'You were logged out to keep your account safe.' });
+  });
+  try {
+    if (!(await readTokens())) return;
+    startLogin(await call<ServerUser>('GET', '/me'), false);
+  } catch (error) {
+    // Without internet we cannot know who it is, but the login is kept for next time.
+    if (error instanceof ApiProblem && error.code === 'OFFLINE') {
+      showToast({ title: 'No connection', message: error.message });
+    }
+  }
 }
+
+async function open({ accessToken, refreshToken, user }: Session) {
+  await saveTokens({ accessToken, refreshToken });
+  startLogin(user, user.isNewUser);
+}
+
+/*
+ * TEST STAND-IN: resetting a password. Nothing is sent or changed, and the code is always 0001. To replace with
+ *   requestPasswordReset -> POST /v1/auth/password/forgot
+ *   verifyResetCode      -> POST /v1/auth/otp/verify
+ *   resetPassword        -> POST /v1/auth/password/reset
+ */
+const TEST_CODE = '0001';
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Always succeeds, even for unknown accounts, so nobody can test which accounts exist. */
 export async function requestPasswordReset(_identifier: string): Promise<void> {
@@ -46,17 +73,11 @@ export async function requestPasswordReset(_identifier: string): Promise<void> {
 
 export async function verifyResetCode(_identifier: string, code: string): Promise<{ resetToken?: string }> {
   await wait(800);
-  return { resetToken: code === TEST_CODE ? TEST_RESET_TOKEN : undefined };
+  return { resetToken: code === TEST_CODE ? 'test-reset-token' : undefined };
 }
 
 /** `ok` is false when the reset has expired and the person must start again. */
-export async function resetPassword(resetToken: string, newPassword: string): Promise<{ ok: boolean }> {
+export async function resetPassword(_resetToken: string, _newPassword: string): Promise<{ ok: boolean }> {
   await wait(800);
-  if (resetToken !== TEST_RESET_TOKEN) return { ok: false };
-  testPassword = newPassword;
-  return { ok: true };
-}
-
-export async function signOut(): Promise<void> {
-  await wait(500);
+  throw new ApiProblem('NOT_BUILT', 'This is not connected to the server yet, so your password has not changed.');
 }

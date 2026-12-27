@@ -10,13 +10,19 @@
  *   saveNotification    -> PUT /v1/me/notification-preferences
  *   deleteAccount       -> DELETE /v1/me, and delete the saved login tokens
  */
+import { ApiProblem } from '@/api/client';
 import type { Contact, RecoveryDraft } from '@/features/account/pendingChange';
-import { logIn, verifyCode } from '@/features/auth/authApi';
-import { getUser, type NotificationCategory, removeUser, updateUser } from '@/features/auth/session';
+import { getUser, type NotificationCategory, updateUser } from '@/features/auth/session';
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export const MAX_RECOVERY_PHONES = 3;
+
+/** Nothing is really sent: the code is always 0001. */
+async function checkTestCode(code: string) {
+  await wait(800);
+  return { ok: code === '0001' };
+}
 
 export async function saveName(fullName: string): Promise<void> {
   await wait(500);
@@ -30,14 +36,14 @@ export async function requestCode(_contact: Contact): Promise<void> {
 
 /** Checks the code and, if it is right, saves the new phone number or email. */
 export async function confirmContact(contact: Contact, code: string): Promise<{ ok: boolean }> {
-  const { ok } = await verifyCode(contact.value, code);
+  const { ok } = await checkTestCode(code);
   if (ok) updateUser({ [contact.channel]: contact.value });
   return { ok };
 }
 
 /** Checks the code and, if it is right, adds the recovery phone or saves its changes. */
 export async function confirmRecoveryPhone(draft: RecoveryDraft, code: string): Promise<{ ok: boolean }> {
-  const { ok } = await verifyCode(draft.phone, code);
+  const { ok } = await checkTestCode(code);
   if (ok) {
     const phones = getUser().recoveryPhones;
     updateUser({
@@ -66,8 +72,8 @@ export async function saveNotification(category: NotificationCategory, on: boole
 }
 
 /** Deletes the account if the password is right. The server erases personal details within 30 days. */
-export async function deleteAccount(password: string, _reason?: string): Promise<{ ok: boolean }> {
-  const { ok } = await logIn(getUser().email, password);
-  if (ok) removeUser();
-  return { ok };
+export async function deleteAccount(_password: string, _reason?: string): Promise<{ ok: boolean }> {
+  await wait(500);
+  // Accounts are real now, so do not pretend that one is gone.
+  throw new ApiProblem('NOT_BUILT', 'This is not connected to the server yet, so your account was not deleted.');
 }

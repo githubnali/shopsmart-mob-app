@@ -2,6 +2,7 @@ import { Redirect, router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View } from 'react-native';
 
+import { messageOf } from '@/api/client';
 import { FormScreen } from '@/components/FormScreen';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
@@ -43,8 +44,8 @@ export default function ResetPasswordScreen() {
         return;
       }
       setError('This reset has expired. Please go back and ask for a new code.');
-    } catch {
-      setError('Something went wrong. Please try again.');
+    } catch (problem) {
+      setError(messageOf(problem));
     }
     setSubmitting(false);
   };

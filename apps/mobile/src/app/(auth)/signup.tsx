@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, type TextInputInstance, View } from 'react-native';
 
+import { messageOf } from '@/api/client';
 import { FormScreen } from '@/components/FormScreen';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
@@ -47,10 +48,10 @@ export default function SignupScreen() {
     setSubmitting(true);
     setSubmitError('');
     try {
-      await signUp({ fullName: fullName.trim(), email: email.trim(), password });
-      router.push({ pathname: '/verify', params: { email: email.trim() } });
-    } catch {
-      setSubmitError('Something went wrong. Please try again.');
+      const { challengeId } = await signUp({ fullName: fullName.trim(), email: email.trim(), password });
+      router.push({ pathname: '/verify', params: { email: email.trim(), challengeId } });
+    } catch (error) {
+      setSubmitError(messageOf(error));
     } finally {
       setSubmitting(false);
     }

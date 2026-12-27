@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, type TextInputInstance, View } from 'react-native';
 
+import { ApiProblem, messageOf } from '@/api/client';
 import { FormScreen } from '@/components/FormScreen';
 import { Button } from '@/components/ui/Button';
 import { PromptLink } from '@/components/ui/PromptLink';
@@ -31,15 +32,17 @@ export default function LoginScreen() {
     setSubmitting(true);
     setError('');
     try {
-      const { ok } = await logIn(identifier.trim(), password);
-      if (ok) {
-        enterApp();
-        return;
+      await logIn(identifier.trim(), password);
+      enterApp();
+      return;
+    } catch (problem) {
+      if (problem instanceof ApiProblem && problem.code === 'EMAIL_NOT_VERIFIED') {
+        // They signed up but never entered the code. The server has just sent a new one.
+        const challengeId = String(problem.details.challengeId);
+        router.push({ pathname: '/verify', params: { email: identifier.trim(), challengeId } });
+      } else {
+        setError(messageOf(problem));
       }
-      // Deliberately does not say which one was wrong, so nobody can test which accounts exist.
-      setError('Incorrect email, phone or password. Please try again.');
-    } catch {
-      setError('Something went wrong. Please try again.');
     }
     setSubmitting(false);
   };

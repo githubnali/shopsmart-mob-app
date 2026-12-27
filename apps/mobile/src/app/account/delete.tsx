@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { messageOf } from '@/api/client';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { FormScreen } from '@/components/FormScreen';
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -51,8 +52,8 @@ export default function DeleteAccountScreen() {
         return;
       }
       setError('Incorrect password. Please try again.');
-    } catch {
-      setError('Something went wrong. Your account was not deleted.');
+    } catch (problem) {
+      setError(messageOf(problem));
     }
     setAsking(false);
     setDeleting(false);

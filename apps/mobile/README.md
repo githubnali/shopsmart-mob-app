@@ -25,6 +25,20 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## The server
+
+Signing up and logging in need the server in `apps/server`. Start it first with `npm run dev` in that folder.
+
+The app looks for it at `http://localhost:4100/v1`, which works for the preview on this computer. A real phone needs
+this computer's address on your Wi-Fi instead:
+
+1. In `apps/server/.env`, set `HOST=0.0.0.0`. Other devices on the Wi-Fi can then reach the test server, so use it only
+   on a network you trust, and set it back to `127.0.0.1` afterwards.
+2. Create `apps/mobile/.env.local` with `EXPO_PUBLIC_API_URL=http://<address of this computer>:4100/v1`.
+3. Start both again.
+
+Never put a password or key in an `EXPO_PUBLIC_` setting: everyone who has the app can read it.
+
 ## Get a fresh project
 
 When you're ready, run:

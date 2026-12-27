@@ -1,7 +1,8 @@
-import { useLocalSearchParams } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { ApiProblem, messageOf } from '@/api/client';
 import { FormScreen } from '@/components/FormScreen';
 import { Button } from '@/components/ui/Button';
 import { CodeInput } from '@/components/ui/CodeInput';
@@ -17,11 +18,14 @@ const CODE_LENGTH = 4;
 
 /** Email code entry (screens AUTH-04..06) and the "Verifying" loader (AUTH-07). */
 export default function VerifyScreen() {
-  const { email } = useLocalSearchParams<{ email?: string }>();
+  const { email, challengeId } = useLocalSearchParams<{ email?: string; challengeId?: string }>();
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [verifying, setVerifying] = useState(false);
-  const { wait: resendWait, startWait, clearWait } = useResendWait();
+  const { wait: resendWait, startWait, clearWait } = useResendWait(true);
+
+  // Opened without signing up first.
+  if (!challengeId) return <Redirect href="/signup" />;
 
   const verify = async () => {
     if (code.length < CODE_LENGTH) {
@@ -31,15 +35,12 @@ export default function VerifyScreen() {
     setError('');
     setVerifying(true);
     try {
-      const { ok } = await verifyCode(email ?? '', code);
-      if (ok) {
-        enterApp();
-        return;
-      }
+      await verifyCode(challengeId, code);
+      enterApp();
+      return;
+    } catch (problem) {
       setCode('');
-      setError('That code is not correct. Please try again.');
-    } catch {
-      setError('Something went wrong. Please try again.');
+      setError(wrongCode(problem) ?? messageOf(problem));
     }
     setVerifying(false);
   };
@@ -49,10 +50,12 @@ export default function VerifyScreen() {
     setCode('');
     setError('');
     try {
-      await resendCode(email ?? '');
-    } catch {
-      clearWait();
-      setError('Could not send a new code. Please try again.');
+      await resendCode(challengeId);
+    } catch (problem) {
+      const tooSoon = problem instanceof ApiProblem && problem.code === 'OTP_RESEND_TOO_SOON';
+      if (tooSoon) startWait(Number(problem.details.retryAfterSec));
+      else clearWait();
+      setError(messageOf(problem));
     }
   };
 
@@ -102,6 +105,14 @@ export default function VerifyScreen() {
       )}
     </FormScreen>
   );
+}
+
+/** Tells how many tries are left. Undefined when something else went wrong. */
+function wrongCode(problem: unknown) {
+  if (!(problem instanceof ApiProblem) || problem.code !== 'OTP_INVALID') return undefined;
+  const left = Number(problem.details.attemptsRemaining);
+  if (left === 0) return 'That code is not correct. Please ask for a new code.';
+  return `That code is not correct. You have ${left} ${left === 1 ? 'try' : 'tries'} left.`;
 }
 
 const styles = StyleSheet.create({

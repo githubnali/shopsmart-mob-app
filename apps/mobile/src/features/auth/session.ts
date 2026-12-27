@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from 'react';
 
-import { clearStores } from '@/utils/store';
+import { resetStores } from '@/utils/store';
 
 /**
- * TEST STAND-IN for the logged-in person's details, kept in memory until the app reloads.
- * When the backend exists, they come from GET /v1/me and the addresses under it.
+ * The person who is logged in. The name and email come from the server.
+ * TEST STAND-IN: the phone numbers and notification choices are only kept until the app reloads.
  */
 export type RecoveryPhone = { id: string; name: string; phone: string };
 
@@ -41,28 +41,39 @@ const createUser = (fullName: string, email: string, phone = ''): User => ({
   },
 });
 
-const createSampleUser = () => createUser('Kyle Garrick', 'kylegarrick@email.com', '9876543210'); // the person in the design
+/** What the server knows about a person. */
+export type ServerUser = { fullName: string; email: string; phone: string | null };
 
-let user = createSampleUser();
+let user = createUser('', '');
+let loggedIn = false;
 const listeners = new Set<() => void>();
 
 export const getUser = () => user;
 
 export function updateUser(changes: Partial<User>) {
   user = { ...user, ...changes };
-  listeners.forEach((listener) => listener());
+  tellScreens();
 }
 
-/** Starts a fresh account, with nothing left over from the previous person. */
-export function startNewUser(fullName: string, email: string) {
-  clearStores();
-  updateUser(createUser(fullName, email));
+const tellScreens = () => listeners.forEach((listener) => listener());
+
+export const isLoggedIn = () => loggedIn;
+
+/**
+ * Opens the app for this person, with nothing left over from the previous one.
+ * A new person starts empty. Others see the sample orders and cart, until those come from the server too.
+ */
+export function startLogin({ fullName, email, phone }: ServerUser, isNew: boolean) {
+  resetStores(isNew ? 'empty' : 'sample');
+  user = createUser(fullName, email, phone?.replace(/^\+91/, ''));
+  loggedIn = true;
+  tellScreens();
 }
 
-/** Forgets everything after the account is deleted. The next test login finds the sample person, with nothing saved. */
-export function removeUser() {
-  clearStores();
-  updateUser(createSampleUser());
+/** Closes the screens that need a login. */
+export function endLogin() {
+  loggedIn = false;
+  tellScreens();
 }
 
 function subscribe(listener: () => void) {
@@ -74,3 +85,4 @@ function subscribe(listener: () => void) {
 
 /** The logged-in person. Screens using this redraw by themselves when a detail changes. */
 export const useUser = () => useSyncExternalStore(subscribe, getUser, getUser);
+export const useLoggedIn = () => useSyncExternalStore(subscribe, isLoggedIn, isLoggedIn);
