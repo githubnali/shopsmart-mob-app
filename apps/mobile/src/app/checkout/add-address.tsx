@@ -1,7 +1,10 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { messageOf } from '@/api/client';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { EmptyState } from '@/components/EmptyState';
 import { FormScreen } from '@/components/FormScreen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { showToast } from '@/components/Toast';
@@ -9,23 +12,52 @@ import { Button } from '@/components/ui/Button';
 import { PhoneField } from '@/components/ui/PhoneField';
 import { TextField } from '@/components/ui/TextField';
 import { useUser } from '@/features/auth/session';
-import { checkPhone } from '@/features/auth/validation';
-import { addAddress } from '@/features/checkout/addresses';
-import { type LabelChoice, labelOf, LabelPicker } from '@/features/checkout/LabelPicker';
+import { checkPhone, checkPostalCode } from '@/features/auth/validation';
+import { AddressGate } from '@/features/checkout/AddressGate';
+import { type Address, addAddress, deleteAddress, editAddress, useAddresses } from '@/features/checkout/addresses';
+import { choiceOf, type LabelChoice, labelOf, LabelPicker } from '@/features/checkout/LabelPicker';
 
-/** Form for a new delivery address. There is no design for it yet; it follows the other forms. */
+const LABELS = ['Home', 'Work'];
+
+/** Adds a delivery address, or changes the one in `id`. There is no design for it yet; it follows the other forms. */
 export default function AddAddressScreen() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  if (!id) return <AddressForm />;
+  return (
+    <AddressGate title="Edit address" fallback="/checkout/address">
+      <EditAddress id={id} />
+    </AddressGate>
+  );
+}
+
+function EditAddress({ id }: { id: string }) {
+  const { addresses } = useAddresses();
+  // Kept from when the page opened, so the form does not vanish at the moment its address is deleted.
+  const [address] = useState(() => addresses.find((item) => item.id === id));
+
+  if (address) return <AddressForm address={address} />;
+  return (
+    <FormScreen header={<ScreenHeader title="Edit address" fallback="/checkout/address" />}>
+      <EmptyState title="Address not found" message="It may have been deleted." />
+    </FormScreen>
+  );
+}
+
+function AddressForm({ address }: { address?: Address }) {
   const user = useUser();
-  const [recipient, setRecipient] = useState(user.fullName);
-  const [phone, setPhone] = useState(user.phone);
+  const [recipient, setRecipient] = useState(address?.recipient ?? user.fullName);
+  const [phone, setPhone] = useState(address?.phone ?? user.phone);
   const [leftPhone, setLeftPhone] = useState(false);
-  const [street, setStreet] = useState('');
-  const [city, setCity] = useState('');
-  const [state, setState] = useState('');
-  const [postalCode, setPostalCode] = useState('');
-  const [country, setCountry] = useState('');
-  const [label, setLabel] = useState<LabelChoice>({ picked: 'Home', custom: '' });
+  const [street, setStreet] = useState(address?.street ?? '');
+  const [city, setCity] = useState(address?.city ?? '');
+  const [state, setState] = useState(address?.state ?? '');
+  const [postalCode, setPostalCode] = useState(address?.postalCode ?? '')
+  const [leftPostalCode, setLeftPostalCode] = useState(false);
+  const [country, setCountry] = useState(address?.country ?? '');
+  const [label, setLabel] = useState<LabelChoice>(choiceOf(address?.label ?? 'Home', LABELS));
   const [saving, setSaving] = useState(false);
+  const [askDelete, setAskDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const values = {
     label: labelOf(label),
@@ -38,25 +70,43 @@ export default function AddAddressScreen() {
     country: country.trim(),
   };
   const phoneError = checkPhone(phone);
-  const canSave = Object.values(values).every(Boolean) && !phoneError && values.postalCode.length >= 3;
+  const postalCodeError = checkPostalCode(postalCode);
+  const canSave =
+    Object.values(values).every(Boolean) && values.recipient.length >= 2 && !phoneError && !postalCodeError;
+
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/checkout/address'));
 
   const save = async () => {
     if (!canSave || saving) return;
     setSaving(true);
     try {
-      await addAddress(values);
-      showToast({ title: 'Address added' });
-      if (router.canGoBack()) router.back();
-      else router.replace('/checkout/address');
-    } catch {
-      showToast({ title: 'Could not save the address. Please try again.', tone: 'error' });
+      await (address ? editAddress(address.id, values) : addAddress(values));
+      showToast({ title: address ? 'Address changed' : 'Address added' });
+      close();
+    } catch (problem) {
+      showToast({ title: 'Address not saved', message: messageOf(problem), tone: 'error' });
       setSaving(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!address || deleting) return;
+    setDeleting(true);
+    try {
+      await deleteAddress(address.id);
+      showToast({ title: 'Address deleted' });
+      setAskDelete(false);
+      close();
+    } catch (problem) {
+      setAskDelete(false);
+      setDeleting(false);
+      showToast({ title: 'Address not deleted', message: messageOf(problem), tone: 'error' });
     }
   };
 
   return (
     <FormScreen
-      header={<ScreenHeader title="Add new address" fallback="/checkout/address" />}
+      header={<ScreenHeader title={address ? 'Edit address' : 'Add new address'} fallback="/checkout/address" />}
       footer={<Button title="Save address" onPress={save} disabled={!canSave} loading={saving} />}>
       <View style={styles.fields}>
         <TextField label="Full name" value={recipient} onChangeText={setRecipient} autoComplete="name" maxLength={60} />
@@ -92,6 +142,8 @@ export default function AddAddressScreen() {
               autoComplete="postal-code"
               autoCapitalize="characters"
               maxLength={10}
+              onBlur={() => setLeftPostalCode(true)}
+              error={leftPostalCode && postalCode ? postalCodeError : undefined}
             />
           </View>
           <View style={styles.half}>
@@ -100,12 +152,23 @@ export default function AddAddressScreen() {
         </View>
         <LabelPicker
           title="Save as"
-          options={['Home', 'Work']}
+          options={LABELS}
           value={label}
           onChange={setLabel}
           placeholder="For example, Parents"
         />
+        {address && <Button title="Delete address" variant="outline" onPress={() => setAskDelete(true)} />}
       </View>
+      <ConfirmDialog
+        visible={askDelete}
+        title="Delete address?"
+        message={`${address?.label} will be removed from your saved addresses.`}
+        confirmLabel="Delete"
+        danger
+        loading={deleting}
+        onConfirm={remove}
+        onCancel={() => setAskDelete(false)}
+      />
     </FormScreen>
   );
 }

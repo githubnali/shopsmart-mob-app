@@ -30,6 +30,9 @@ test('deletes the person and everything that belongs to them, but nobody else', 
   await server.post('/auth/otp/verify', { challengeId: forgot.body.challengeId, code: server.lastCode('kyle@email.com') });
 
   await server.db.query('INSERT INTO carts (user_id) VALUES ($1)', [phone.user.id]);
+  const address = { label: 'Home', recipient: 'Kyle Garrick', phone: '+919876543210', street: '1 Main Road' };
+  const area = { city: 'Pune', state: 'Maharashtra', postalCode: '411001', country: 'India' };
+  assert.equal((await server.post('/addresses', { ...address, ...area }, phone.accessToken)).status, 201);
 
   assert.equal((await remove(phone.accessToken, { password: PASSWORD, reason: 'PRIVACY' })).status, 204);
 

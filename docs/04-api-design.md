@@ -160,6 +160,11 @@ Errors: `409 EMAIL_TAKEN` (when the existing account is unverified, the server r
 
 ### 3.4 Addresses
 
+> **Built so far:** `GET` and `POST /addresses`, `PUT` and `DELETE /addresses/{id}`, and `POST /addresses/{id}/select`.
+> Every change returns the whole list, `{items: [...]}`. Differences from the plan: "default" is called `selected`, and the
+> next order goes there, so `PUT /cart/address` is not needed; `label` holds any name; the fields are `recipient`, `phone`,
+> `street`, `city`, `state`, `postalCode` and `country`. Checking whether we deliver somewhere comes later.
+
 | Method | Path | Screen |
 |---|---|---|
 | GET | `/addresses` | ADDR-01, Profile |
@@ -344,7 +349,7 @@ Errors: `422 IMAGE_UNREADABLE`, `422 NO_PRODUCT_DETECTED`, `413 IMAGE_TOO_LARGE`
 > `DELETE /cart/coupon`. Differences from the plan: an item is known by its `variantId`; the offers come inside the cart
 > (`offers`), so there is no `/coupons/available`; an item with too little stock has `problem` (`SOLD_OUT` or
 > `NOT_ENOUGH`). Errors: `422 OUT_OF_STOCK`, `TOO_MANY`, `CART_FULL`, `COUPON_INVALID`, `COUPON_NOT_ELIGIBLE`, and
-> `404 PRODUCT_NOT_FOUND`, `NOT_IN_CART`. The address comes with the addresses feature.
+> `404 PRODUCT_NOT_FOUND`, `NOT_IN_CART`. The address is not in the cart: see §3.4.
 
 | Method | Path | Screen | Description |
 |---|---|---|---|

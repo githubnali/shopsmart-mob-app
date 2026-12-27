@@ -4,6 +4,8 @@ import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD, NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 
+import { AddressesController } from './addresses/addresses.controller.js';
+import { AddressesService } from './addresses/addresses.service.js';
 import { AccessTokens } from './auth/access-tokens.js';
 import { AuthController } from './auth/auth.controller.js';
 import { AuthService } from './auth/auth.service.js';
@@ -32,7 +34,7 @@ class AppModule {
     return {
       module: AppModule,
       imports: [DatabaseModule.connect(config.databaseUrl)],
-      controllers: [HealthController, AuthController, MeController, CatalogController, CartController],
+      controllers: [HealthController, AuthController, MeController, CatalogController, CartController, AddressesController],
       providers: [
         AuthService,
         CodesService,
@@ -42,6 +44,7 @@ class AppModule {
         AccountService,
         CatalogService,
         CartService,
+        AddressesService,
         { provide: AccessTokens, useValue: new AccessTokens(config.accessTokenKey) },
         { provide: APP_GUARD, useClass: LoginGuard }, // every address needs a login, unless it is @Public()
         { provide: CODE_SECRET, useValue: config.codeSecret },

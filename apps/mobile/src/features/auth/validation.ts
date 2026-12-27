@@ -20,6 +20,10 @@ export function checkPhone(value: string) {
   if (!/^[6-9]\d{9}$/.test(value)) return 'Enter a valid 10-digit mobile number';
 }
 
+export function checkPostalCode(value: string) {
+  if (!/^[a-z0-9][a-z0-9 -]{1,8}[a-z0-9]$/i.test(value.trim())) return 'Enter a valid postal code';
+}
+
 /** The login box accepts either an email or a phone number (spaces, dashes and a leading + are fine). */
 export function checkEmailOrPhone(value: string) {
   const phone = value.replace(/[\s()-]/g, '');

@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,7 +11,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { signOut } from '@/features/auth/authApi';
 import { leaveApp } from '@/features/auth/enterApp';
 import { useUser } from '@/features/auth/session';
-import { useAddresses } from '@/features/checkout/addresses';
+import { addressStore, useAddresses } from '@/features/checkout/addresses';
 import { useCards } from '@/features/checkout/cards';
 import { MenuRow } from '@/features/profile/MenuRow';
 import { useOrders } from '@/features/orders/orders';
@@ -36,6 +36,12 @@ export default function ProfileScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [askSignOut, setAskSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      void addressStore.load();
+    }, []),
+  );
 
   const openAccount = () => router.push('/account');
 

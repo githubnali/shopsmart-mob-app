@@ -10,6 +10,10 @@ export type LabelChoice = { picked: string; custom: string };
 /** The name to save, or '' while nothing is chosen. */
 export const labelOf = ({ picked, custom }: LabelChoice) => (picked === OTHER ? custom.trim() : picked);
 
+/** The other way round: the choice that gives this name. */
+export const choiceOf = (label: string, options: string[]): LabelChoice =>
+  options.includes(label) ? { picked: label, custom: '' } : { picked: OTHER, custom: label };
+
 type LabelPickerProps = {
   title: string;
   /** Ready-made names. "Other" is added at the end and opens a text box. */

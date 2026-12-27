@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/Button';
 import { CartGate } from '@/features/cart/CartGate';
 import { CartRow } from '@/features/cart/CartRow';
 import { type CartLine, removeFromCart, useCart } from '@/features/cart/cart';
+import { AddressGate } from '@/features/checkout/AddressGate';
 import { addressLines, addressTitle, useAddresses } from '@/features/checkout/addresses';
 import { AddressText } from '@/features/checkout/AddressText';
 import { colors, fonts, spacing, typography } from '@/theme/tokens';
@@ -23,7 +24,9 @@ import { money } from '@/utils/money';
 export default function CartScreen() {
   return (
     <CartGate title="Your cart">
-      <CartDetails />
+      <AddressGate title="Your cart">
+        <CartDetails />
+      </AddressGate>
     </CartGate>
   );
 }

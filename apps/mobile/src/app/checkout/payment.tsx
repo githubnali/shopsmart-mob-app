@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/Button';
 import { RadioCard } from '@/components/ui/RadioCard';
 import { useCart } from '@/features/cart/cart';
 import { CartGate } from '@/features/cart/CartGate';
+import { AddressGate } from '@/features/checkout/AddressGate';
+import { useAddresses } from '@/features/checkout/addresses';
 import { useCards } from '@/features/checkout/cards';
 import { selectPayment, usePaymentChoice } from '@/features/checkout/payment';
 import { placeOrder } from '@/features/orders/orders';
@@ -19,13 +21,16 @@ import { money } from '@/utils/money';
 export default function PaymentScreen() {
   return (
     <CartGate title="Payment" fallback="/cart">
-      <Payment />
+      <AddressGate title="Payment" fallback="/cart">
+        <Payment />
+      </AddressGate>
     </CartGate>
   );
 }
 
 function Payment() {
   const { lines, bill, canOrder } = useCart();
+  const { selected: address } = useAddresses();
   const cards = useCards();
   const choice = usePaymentChoice();
   const [paying, setPaying] = useState(false);
@@ -64,6 +69,10 @@ function Payment() {
             <Text style={[styles.total, styles.error]} accessibilityLiveRegion="polite">
               Something in your cart has sold out. Please go back to your cart.
             </Text>
+          ) : !address ? (
+            <Text style={[styles.total, styles.error]} accessibilityLiveRegion="polite">
+              Please go back and choose a delivery address.
+            </Text>
           ) : failed ? (
             <Text style={[styles.total, styles.error]} accessibilityLiveRegion="polite">
               Payment did not go through. Please try again.
@@ -77,7 +86,7 @@ function Payment() {
           <Button
             title="Make payment"
             onPress={pay}
-            disabled={!choice || !canOrder}
+            disabled={!choice || !canOrder || !address}
             loading={paying}
           />
         </View>

@@ -208,6 +208,9 @@ CREATE TABLE notification_preferences (
 
 ### 3.2 Addresses and serviceability
 
+> **Built so far:** `addresses`, simpler than below, in `apps/server/migrations/0009_addresses.sql`. A deleted address is
+> really deleted, because an order will keep its own copy.
+
 ```sql
 CREATE TABLE addresses (
   id              uuid PRIMARY KEY,

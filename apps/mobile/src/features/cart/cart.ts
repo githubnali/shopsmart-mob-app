@@ -1,9 +1,8 @@
 import type { ImageProps } from 'expo-image';
 import { useEffect } from 'react';
 
-import { call, messageOf, photoAddress } from '@/api/client';
-import { getLoginNumber } from '@/features/auth/session';
-import { createStore } from '@/utils/store';
+import { photoAddress } from '@/api/client';
+import { createServerStore } from '@/utils/serverStore';
 
 /**
  * The cart on the server (/v1/cart). Every change is sent there and the whole cart comes back.
@@ -93,47 +92,22 @@ const nothing: Cart = {
   canOrder: false,
 };
 
-type State = { cart?: Cart; problem?: string };
-const store = createStore<State>({}, {});
+export const cartStore = createServerStore('/cart', toCart);
+const { send } = cartStore;
 
-export const useCartState = () => store.useValue();
-export const useCart = () => useCartState().cart ?? nothing;
+/** Gets the newest prices and stock. Never throws. */
+export const loadCart = cartStore.load;
+
+export const useCart = () => cartStore.useState().value ?? nothing;
 
 /** For a page that needs to know what is in the cart, but can open without it. */
 export function useCartLines() {
-  const { cart } = useCartState();
+  const { value: cart } = cartStore.useState();
   const missing = !cart;
   useEffect(() => {
     if (missing) void loadCart();
   }, [missing]);
   return cart?.lines ?? nothing.lines;
-}
-
-/** Requests go one after another, so an older answer can never replace a newer one. */
-let last: Promise<unknown> = Promise.resolve();
-
-function send(method: string, path = '', body?: object): Promise<Cart> {
-  const login = getLoginNumber();
-  const next = last.then(async () => {
-    const cart = toCart(await call<ServerCart>(method, `/cart${path}`, body));
-    // Someone else may have logged in while we were waiting. This is not their cart.
-    if (login === getLoginNumber()) store.set({ cart });
-    return cart;
-  });
-  last = next.catch(() => {});
-  return next;
-}
-
-/** Gets the newest prices and stock. Never throws. */
-export async function loadCart(): Promise<void> {
-  const login = getLoginNumber();
-  if (store.get().problem) store.set({}); // trying again
-  try {
-    await send('GET');
-  } catch (error) {
-    // When there is a cart from a moment ago, that stays on the screen.
-    if (login === getLoginNumber() && !store.get().cart) store.set({ problem: messageOf(error) });
-  }
 }
 
 // These throw an ApiProblem with a message for the person, such as "Sorry, we have only 3 left."

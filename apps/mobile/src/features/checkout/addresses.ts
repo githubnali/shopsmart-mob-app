@@ -1,62 +1,53 @@
-import { createStore } from '@/utils/store';
+import { createServerStore } from '@/utils/serverStore';
 
-/** TEST STAND-IN for the saved addresses (/v1/me/addresses). */
+/** The saved addresses on the server (/v1/addresses). */
 export type Address = {
   id: string;
   /** "Work", "Home" or a name the person chose. */
   label: string;
   recipient: string;
+  /** Ten digits without +91. */
   phone: string;
   street: string;
   city: string;
   state: string;
   postalCode: string;
   country: string;
+  /** The next order goes here. At most one address has this. */
+  selected: boolean;
 };
+export type AddressDetails = Omit<Address, 'id' | 'selected'>;
 
 export const MAX_ADDRESSES = 10;
 
-const sample = {
-  recipient: 'Kyle Garrick',
-  phone: '9876543210',
-  street: '550 Hickpoochee Ave',
-  city: 'LaBelle',
-  state: 'Florida',
-  postalCode: '33935',
-  country: 'United States',
-};
+/** The server keeps phone numbers with the country code. */
+const CODE = '+91';
 
-const store = createStore<{ list: Address[]; selectedId?: string }>(
-  {
-    list: [
-      { id: 'a1', label: 'Work', ...sample },
-      { id: 'a2', label: 'Home', ...sample },
-      { id: 'a3', label: 'Anuj Dubey', ...sample, recipient: 'Anuj Dubey' },
-    ],
-    selectedId: 'a1',
-  },
-  { list: [] },
+export const addressStore = createServerStore(
+  '/addresses',
+  ({ items }: { items: Address[] }): Address[] =>
+    items.map((address) => ({ ...address, phone: address.phone.replace(CODE, '') })),
 );
 
-const findSelected = ({ list, selectedId }: { list: Address[]; selectedId?: string }) =>
-  list.find((address) => address.id === selectedId);
+const none: Address[] = [];
 
 /** All saved addresses, and the one the next order goes to. */
 export function useAddresses() {
-  const value = store.useValue();
-  return { addresses: value.list, selected: findSelected(value) };
+  const addresses = addressStore.useState().value ?? none;
+  return { addresses, selected: addresses.find((address) => address.selected) };
 }
 
-export const getSelectedAddress = () => findSelected(store.get());
+export const getSelectedAddress = () => addressStore.get()?.find((address) => address.selected);
 
-export const selectAddress = (selectedId: string) => store.set({ ...store.get(), selectedId });
+const toServer = (details: AddressDetails) => ({ ...details, phone: CODE + details.phone });
 
+// These throw an ApiProblem with a message for the person.
 /** Saves an address and selects it for the next order. */
-export async function addAddress(address: Omit<Address, 'id'>): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  const id = `a${Date.now()}`;
-  store.set({ list: [...store.get().list, { ...address, id }], selectedId: id });
-}
+export const addAddress = (details: AddressDetails) => addressStore.send('POST', '', toServer(details));
+export const editAddress = (id: string, details: AddressDetails) =>
+  addressStore.send('PUT', `/${id}`, toServer(details));
+export const selectAddress = (id: string) => addressStore.send('POST', `/${id}/select`);
+export const deleteAddress = (id: string) => addressStore.send('DELETE', `/${id}`);
 
 /** "Work 💼" */
 export const addressTitle = (address: Address) => (address.label === 'Work' ? 'Work 💼' : address.label);
