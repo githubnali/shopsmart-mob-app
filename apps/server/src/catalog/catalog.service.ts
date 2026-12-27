@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 
 /** Where the app finds the photos, after the server's address. */
 export const PHOTOS_PATH = '/photos';
+export const photoPath = (fileName: string) => `${PHOTOS_PATH}/${encodeURIComponent(fileName)}`;
 
 export type Category = { slug: string; name: string; title: string; items: Omit<Category, 'items'>[] };
 
@@ -81,7 +82,7 @@ function toAnswer({ price, originalPrice, currency, categories, photos, variants
     // Rounded down, so we never promise more than we give.
     discountPercent: Math.floor(((originalPrice - price) * 100) / originalPrice),
     categories: categories.filter(Boolean), // a main group has no group above it
-    photos: photos.map((name) => `${PHOTOS_PATH}/${encodeURIComponent(name)}`),
+    photos: photos.map(photoPath),
     // Only yes or no: how many we have left is nobody else's business.
     variants,
     inStock: variants.some((variant) => variant.inStock),

@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 
+import { messageOf } from '@/api/client';
 import { EmptyState } from '@/components/EmptyState';
 import { FormScreen } from '@/components/FormScreen';
 import { HeaderIcons } from '@/components/HeaderIcons';
@@ -10,8 +11,8 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { hideToast, showToast } from '@/components/Toast';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
-import { addToCart, useCart } from '@/features/cart/cart';
-import { getSizes, type Product, useCatalog } from '@/features/catalog/catalog';
+import { addToCart, useCartLines } from '@/features/cart/cart';
+import { cartIdOf, getSizes, loadCatalog, type Product, useCatalog } from '@/features/catalog/catalog';
 import { useRating } from '@/features/reviews/reviews';
 import { toggleWishlist, useWishlist } from '@/features/wishlist/wishlist';
 import { colors, fonts, radius, spacing, typography } from '@/theme/tokens';
@@ -37,21 +38,34 @@ function ProductDetails({ product }: { product: Product }) {
   const sizes = getSizes(product);
   const liked = useWishlist().includes(product.id);
   const rating = useRating(product);
-  const { lines } = useCart();
+  const lines = useCartLines();
   const [size, setSize] = useState<string>();
   const [showMore, setShowMore] = useState(false);
   const [sizeMissing, setSizeMissing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const started = useRef(false); // stops a quick double tap from adding two
 
   const needsSize = sizes.main.length > 0;
-  const inCart = lines.some((line) => line.productId === product.id && line.size === size);
+  const cartId = cartIdOf(product, size);
+  const inCart = lines.some((line) => line.id === cartId);
 
-  const add = () => {
-    if (needsSize && !size) {
+  const add = async () => {
+    if (!cartId) {
       setSizeMissing(true);
       return;
     }
-    addToCart(product.id, size);
-    showToast({ title: 'Added to cart', message: size ? `${product.title}, size ${size}` : product.title });
+    if (started.current) return;
+    started.current = true;
+    setAdding(true);
+    try {
+      await addToCart(cartId);
+      showToast({ title: 'Added to cart', message: size ? `${product.title}, size ${size}` : product.title });
+    } catch (problem) {
+      showToast({ title: 'Not added to cart', message: messageOf(problem), tone: 'error' });
+      void loadCatalog(true); // it may have just sold out
+    }
+    started.current = false;
+    setAdding(false);
   };
 
   const openCart = () => {
@@ -90,6 +104,7 @@ function ProductDetails({ product }: { product: Product }) {
           <Button
             title={inCart ? 'Go to cart' : product.inStock ? 'Add to cart' : 'Sold out'}
             disabled={!inCart && !product.inStock}
+            loading={adding}
             onPress={inCart ? openCart : add}
             style={styles.add}
           />

@@ -526,6 +526,9 @@ CREATE TABLE search_query_log (                -- analytics; partitioned by mont
 
 ### 3.6 Cart and promotions
 
+> **Built so far:** `carts` and `cart_items`, simpler than below, in `apps/server/migrations/0008_cart.sql`. The offers,
+> shipping and tax are in `apps/server/src/cart/bill.ts`. They move to tables when an admin page can change them.
+
 ```sql
 CREATE TABLE coupons (
   id                   uuid PRIMARY KEY,

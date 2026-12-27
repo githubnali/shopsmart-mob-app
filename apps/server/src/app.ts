@@ -12,6 +12,8 @@ import { LoginGuard } from './auth/login.guard.js';
 import { LoginService } from './auth/login.service.js';
 import { PasswordService } from './auth/password.service.js';
 import { SessionsService } from './auth/sessions.service.js';
+import { CartController } from './cart/cart.controller.js';
+import { CartService } from './cart/cart.service.js';
 import { CatalogController } from './catalog/catalog.controller.js';
 import { CatalogService, PHOTOS_PATH } from './catalog/catalog.service.js';
 import { ErrorsFilter } from './common/errors.filter.js';
@@ -30,7 +32,7 @@ class AppModule {
     return {
       module: AppModule,
       imports: [DatabaseModule.connect(config.databaseUrl)],
-      controllers: [HealthController, AuthController, MeController, CatalogController],
+      controllers: [HealthController, AuthController, MeController, CatalogController, CartController],
       providers: [
         AuthService,
         CodesService,
@@ -39,6 +41,7 @@ class AppModule {
         PasswordService,
         AccountService,
         CatalogService,
+        CartService,
         { provide: AccessTokens, useValue: new AccessTokens(config.accessTokenKey) },
         { provide: APP_GUARD, useClass: LoginGuard }, // every address needs a login, unless it is @Public()
         { provide: CODE_SECRET, useValue: config.codeSecret },

@@ -340,6 +340,12 @@ Errors: `422 IMAGE_UNREADABLE`, `422 NO_PRODUCT_DETECTED`, `413 IMAGE_TOO_LARGE`
 
 ### 3.9 Cart and coupons
 
+> **Built so far:** `GET` and `DELETE /cart`, `POST /cart/items`, `PATCH` and `DELETE /cart/items/{variantId}`, `POST` and
+> `DELETE /cart/coupon`. Differences from the plan: an item is known by its `variantId`; the offers come inside the cart
+> (`offers`), so there is no `/coupons/available`; an item with too little stock has `problem` (`SOLD_OUT` or
+> `NOT_ENOUGH`). Errors: `422 OUT_OF_STOCK`, `TOO_MANY`, `CART_FULL`, `COUPON_INVALID`, `COUPON_NOT_ELIGIBLE`, and
+> `404 PRODUCT_NOT_FOUND`, `NOT_IN_CART`. The address comes with the addresses feature.
+
 | Method | Path | Screen | Description |
 |---|---|---|---|
 | GET | `/cart` | CART-01 | Full priced cart |

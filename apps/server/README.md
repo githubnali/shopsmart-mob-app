@@ -47,6 +47,7 @@ UPDATE products SET status = 'ARCHIVED' WHERE slug = 'groove-x53';
 - `src/auth/` is signing up, the emailed codes, logging in, staying logged in, logging out and forgotten passwords.
 - `src/me/` is for the person who is logged in: their details, and deleting the account.
 - `src/catalog/` is what the shop sells: categories, products, sizes and stock. The photos are in `photos/`.
+- `src/cart/` is the cart: what is in it, whether we have enough, and the bill. Shipping, tax and offers are in `bill.ts`.
 - `src/mail/` sends emails, or writes them in the terminal when there is no email account.
 - `src/health/` is the health check, `src/database/` the connection, and `src/common/` is shared by all features.
 - `scripts/db.mjs` creates and starts the test database.

@@ -29,6 +29,8 @@ test('deletes the person and everything that belongs to them, but nobody else', 
   const forgot = await server.post('/auth/password/forgot', { identifier: 'kyle@email.com' });
   await server.post('/auth/otp/verify', { challengeId: forgot.body.challengeId, code: server.lastCode('kyle@email.com') });
 
+  await server.db.query('INSERT INTO carts (user_id) VALUES ($1)', [phone.user.id]);
+
   assert.equal((await remove(phone.accessToken, { password: PASSWORD, reason: 'PRIVACY' })).status, 204);
 
   // Looks in every table, so a table added later is checked too.

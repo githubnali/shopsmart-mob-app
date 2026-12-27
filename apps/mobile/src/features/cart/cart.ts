@@ -1,116 +1,149 @@
-import { type Product, useCatalog } from '@/features/catalog/catalog';
-import { money } from '@/utils/money';
+import type { ImageProps } from 'expo-image';
+import { useEffect } from 'react';
+
+import { call, messageOf, photoAddress } from '@/api/client';
+import { getLoginNumber } from '@/features/auth/session';
 import { createStore } from '@/utils/store';
 
 /**
- * TEST STAND-IN for the cart on the server (/v1/cart).
- * The bill is worked out here only for now. The real server must calculate every amount itself.
+ * The cart on the server (/v1/cart). Every change is sent there and the whole cart comes back.
+ * The server checks the stock and works out every amount. The app only shows them.
  */
-type CartItem = { productId: string; size?: string; quantity: number };
-export type CartLine = CartItem & { id: string; product: Product };
 
-export const MAX_QUANTITY = 10;
-const SHIPPING = 15;
-const TAX_RATE = 0.08;
-
-type Coupon = {
-  code: string;
+export type CartLine = {
+  /** One size of one product. */
+  id: string;
+  productId: string;
   title: string;
-  /** The items in the cart must cost at least this much. */
-  minimum: number;
-  firstOrderOnly?: boolean;
-  saves: (itemTotal: number) => number;
+  description: string;
+  size?: string;
+  image?: ImageProps['source'];
+  quantity: number;
+  /** The most this person can have: what we have left, up to 10. */
+  max: number;
+  /** Price of all of them together, in dollars. */
+  total: number;
+  /** Stock can run out while something waits in the cart. */
+  problem?: 'SOLD_OUT' | 'NOT_ENOUGH';
 };
 
-/** FIRSTPURCHASE is in the design. The others are made up. */
-const coupons: Coupon[] = [
-  { code: 'FIRSTPURCHASE', title: '$5 off your first order', minimum: 0, firstOrderOnly: true, saves: () => 5 },
-  {
-    code: 'STYLE10',
-    title: '10% off when you spend $100 or more, up to $20',
-    minimum: 100,
-    saves: (itemTotal) => Math.min(20, Math.round(itemTotal * 0.1)),
-  },
-  { code: 'FREESHIP', title: 'Free shipping when you spend $150 or more', minimum: 150, saves: () => SHIPPING },
-];
-
-/** A coupon with what it does for the present cart. `reason` says why it cannot be used now. */
+/** A coupon with what it does for this cart. `reason` says why it cannot be used now. */
 export type Offer = { code: string; title: string; saves: number; reason?: string };
 
-function getOffers(itemTotal: number, hasOrdered: boolean): Offer[] {
-  return coupons.map(({ code, title, minimum, firstOrderOnly, saves }) => ({
-    code,
-    title,
-    saves: Math.min(saves(itemTotal), itemTotal + SHIPPING),
-    reason:
-      firstOrderOnly && hasOrdered
-        ? 'Only for your first order'
-        : itemTotal < minimum
-          ? `Add ${money(minimum - itemTotal)} more to use this offer`
-          : undefined,
-  }));
-}
+type Cart = {
+  lines: CartLine[];
+  offers: Offer[];
+  coupon?: Offer;
+  bill: { itemTotal: number; shipping: number; discount: number; taxes: number; toPay: number };
+  /** False when it is empty, or when we no longer have enough of something. */
+  canOrder: boolean;
+};
 
-/** `coupon` is a chosen code, 'best' to pick the one that saves most, or 'none'. */
-type CartState = { items: CartItem[]; hasOrdered: boolean; coupon: string };
+/** Amounts are in cents. */
+type Money = { amount: number };
+type ServerOffer = { code: string; title: string; saves: Money; reason?: string };
+type ServerCart = {
+  items: {
+    variantId: string;
+    productId: string;
+    title: string;
+    description: string;
+    size: string | null;
+    photo: string | null;
+    lineTotal: Money;
+    quantity: number;
+    maxQuantity: number;
+    problem: 'SOLD_OUT' | 'NOT_ENOUGH' | null;
+  }[];
+  offers: ServerOffer[];
+  coupon: ServerOffer | null;
+  summary: { itemTotal: Money; shipping: Money; discount: Money; tax: Money; total: Money };
+  canCheckout: boolean;
+};
 
-const store = createStore<CartState>(
-  {
-    // These two add up to the bill shown in the design.
-    items: [
-      { productId: 'fashion-style-plain-t-shirt', size: 'M', quantity: 2 },
-      { productId: 'skeleton-print-t-shirt', size: 'S', quantity: 1 },
-    ],
-    hasOrdered: false,
-    coupon: 'best',
+const dollars = ({ amount }: Money) => amount / 100;
+const toOffer = ({ saves, ...offer }: ServerOffer): Offer => ({ ...offer, saves: dollars(saves) });
+
+const toCart = ({ items, offers, coupon, summary, canCheckout }: ServerCart): Cart => ({
+  lines: items.map(({ variantId, size, photo, lineTotal, maxQuantity, problem, ...item }) => ({
+    ...item,
+    id: variantId,
+    size: size ?? undefined,
+    image: photo ? { uri: photoAddress(photo) } : undefined,
+    max: maxQuantity,
+    total: dollars(lineTotal),
+    problem: problem ?? undefined,
+  })),
+  offers: offers.map(toOffer),
+  coupon: coupon ? toOffer(coupon) : undefined,
+  bill: {
+    itemTotal: dollars(summary.itemTotal),
+    shipping: dollars(summary.shipping),
+    discount: dollars(summary.discount),
+    taxes: dollars(summary.tax),
+    toPay: dollars(summary.total),
   },
-  { items: [], hasOrdered: false, coupon: 'best' },
-);
+  canOrder: canCheckout,
+});
 
-const idOf = (productId: string, size?: string) => `${productId}-${size ?? ''}`;
+const nothing: Cart = {
+  lines: [],
+  offers: [],
+  bill: { itemTotal: 0, shipping: 0, discount: 0, taxes: 0, toPay: 0 },
+  canOrder: false,
+};
 
-const setItems = (items: CartItem[]) => store.set({ ...store.get(), items });
+type State = { cart?: Cart; problem?: string };
+const store = createStore<State>({}, {});
 
-/** The cart's items and bill. */
-export function useCart() {
-  const { getProduct } = useCatalog();
-  const { items, hasOrdered, coupon: choice } = store.useValue();
-  const lines = items.flatMap((item): CartLine[] => {
-    const product = getProduct(item.productId);
-    return product ? [{ ...item, id: idOf(item.productId, item.size), product }] : [];
+export const useCartState = () => store.useValue();
+export const useCart = () => useCartState().cart ?? nothing;
+
+/** For a page that needs to know what is in the cart, but can open without it. */
+export function useCartLines() {
+  const { cart } = useCartState();
+  const missing = !cart;
+  useEffect(() => {
+    if (missing) void loadCart();
+  }, [missing]);
+  return cart?.lines ?? nothing.lines;
+}
+
+/** Requests go one after another, so an older answer can never replace a newer one. */
+let last: Promise<unknown> = Promise.resolve();
+
+function send(method: string, path = '', body?: object): Promise<Cart> {
+  const login = getLoginNumber();
+  const next = last.then(async () => {
+    const cart = toCart(await call<ServerCart>(method, `/cart${path}`, body));
+    // Someone else may have logged in while we were waiting. This is not their cart.
+    if (login === getLoginNumber()) store.set({ cart });
+    return cart;
   });
-
-  // Rounded to whole cents, because adding decimals leaves tiny errors.
-  const itemTotal = Math.round(lines.reduce((sum, line) => sum + line.product.price * line.quantity, 0) * 100) / 100;
-  const offers = getOffers(itemTotal, hasOrdered);
-  const usable = offers.filter((offer) => !offer.reason).sort((a, b) => b.saves - a.saves);
-  // A chosen coupon that no longer fits the cart is replaced by the best one that does.
-  const coupon = choice === 'none' ? undefined : (usable.find((offer) => offer.code === choice) ?? usable[0]);
-  const discount = coupon?.saves ?? 0;
-  const taxes = Math.round(itemTotal * TAX_RATE);
-  const bill = { itemTotal, shipping: SHIPPING, discount, taxes, toPay: itemTotal + SHIPPING - discount + taxes };
-
-  return { lines, offers, coupon, bill };
+  last = next.catch(() => {});
+  return next;
 }
 
-export const chooseCoupon = (code: string) => store.set({ ...store.get(), coupon: code });
-export const removeCoupon = () => chooseCoupon('none');
-
-export const getCartItems = () => store.get().items;
-
-export function addToCart(productId: string, size?: string) {
-  const items = store.get().items;
-  const id = idOf(productId, size);
-  const existing = items.find((item) => idOf(item.productId, item.size) === id);
-  if (existing) setQuantity(id, Math.min(existing.quantity + 1, MAX_QUANTITY));
-  else setItems([...items, { productId, size, quantity: 1 }]);
+/** Gets the newest prices and stock. Never throws. */
+export async function loadCart(): Promise<void> {
+  const login = getLoginNumber();
+  if (store.get().problem) store.set({}); // trying again
+  try {
+    await send('GET');
+  } catch (error) {
+    // When there is a cart from a moment ago, that stays on the screen.
+    if (login === getLoginNumber() && !store.get().cart) store.set({ problem: messageOf(error) });
+  }
 }
 
-export const setQuantity = (id: string, quantity: number) =>
-  setItems(store.get().items.map((item) => (idOf(item.productId, item.size) === id ? { ...item, quantity } : item)));
+// These throw an ApiProblem with a message for the person, such as "Sorry, we have only 3 left."
+export const addToCart = (id: string) => send('POST', '/items', { variantId: id });
+export const setQuantity = (id: string, quantity: number) => send('PATCH', `/items/${id}`, { quantity });
+export const removeFromCart = (id: string) => send('DELETE', `/items/${id}`);
+export const applyCoupon = (code: string) => send('POST', '/coupon', { code });
+export const removeCoupon = () => send('DELETE', '/coupon');
 
-export const removeFromCart = (id: string) =>
-  setItems(store.get().items.filter((item) => idOf(item.productId, item.size) !== id));
-
-/** After an order: empties the cart. The first-purchase coupon works only once. */
-export const finishCart = () => store.set({ items: [], hasOrdered: true, coupon: 'best' });
+/** The newest cart, for ordering. */
+export const checkCart = () => send('GET');
+/** After an order. */
+export const emptyCart = () => send('DELETE');

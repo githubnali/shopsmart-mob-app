@@ -23,7 +23,8 @@ export const productColors = [
 ] as const;
 export type ColorId = (typeof productColors)[number]['id'];
 
-export type Size = { name: string; inStock: boolean };
+/** `id` is what goes in the cart: this size of this product. */
+export type Size = { id: string; name: string; inStock: boolean };
 
 export type Product = {
   /** Its name in an address, such as "classic-blue-shirt". */
@@ -43,6 +44,8 @@ export type Product = {
   photos: ImageProps['source'][];
   /** Empty for things without sizes, such as bags. */
   sizes: Size[];
+  /** What goes in the cart when there are no sizes. */
+  onlyId?: string;
   inStock: boolean;
   /** Its place under "Trending now". */
   trendingRank: number | null;
@@ -64,7 +67,7 @@ type ServerProduct = {
   colors: ColorId[];
   categories: string[];
   photos: string[];
-  variants: { size: string | null; inStock: boolean }[];
+  variants: { id: string; size: string | null; inStock: boolean }[];
   inStock: boolean;
   trendingRank: number | null;
 };
@@ -81,7 +84,8 @@ function toProduct({ slug, price, brand, discountPercent, categories, photos, va
     tags: categories,
     image: pictures[0],
     photos: pictures,
-    sizes: variants.flatMap(({ size, inStock }) => (size ? [{ name: size, inStock }] : [])),
+    sizes: variants.flatMap(({ id, size, inStock }) => (size ? [{ id, name: size, inStock }] : [])),
+    onlyId: variants.find(({ size }) => !size)?.id,
   };
 }
 
@@ -130,6 +134,10 @@ export const getSizes = ({ sizes }: Product) => ({ main: sizes.slice(0, 4), more
 
 export const sizesInStock = ({ sizes }: Product) => sizes.filter((size) => size.inStock).map((size) => size.name);
 
+/** What to put in the cart. Undefined when a size is still needed. */
+export const cartIdOf = ({ sizes, onlyId }: Product, size?: string) =>
+  sizes.length > 0 ? sizes.find(({ name }) => name === size)?.id : onlyId;
+
 const FRESH = 60_000;
 const nothing = createCatalog([], []);
 
@@ -161,9 +169,9 @@ export const useCatalog = () => useCatalogState().catalog ?? nothing;
 /** The same, for code outside a screen. */
 export const getCatalog = () => state.catalog ?? nothing;
 
-/** Gets the products, unless that happened less than a minute ago. Never throws. */
-export function loadCatalog(): Promise<void> {
-  if (state.catalog && Date.now() - loadedAt < FRESH) return Promise.resolve();
+/** Gets the products, unless that happened less than a minute ago. `now` gets them anyway. Never throws. */
+export function loadCatalog(now = false): Promise<void> {
+  if (!now && state.catalog && Date.now() - loadedAt < FRESH) return Promise.resolve();
   loading ??= load().finally(() => {
     loading = undefined;
   });

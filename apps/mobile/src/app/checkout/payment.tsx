@@ -8,6 +8,7 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { Button } from '@/components/ui/Button';
 import { RadioCard } from '@/components/ui/RadioCard';
 import { useCart } from '@/features/cart/cart';
+import { CartGate } from '@/features/cart/CartGate';
 import { useCards } from '@/features/checkout/cards';
 import { selectPayment, usePaymentChoice } from '@/features/checkout/payment';
 import { placeOrder } from '@/features/orders/orders';
@@ -16,7 +17,15 @@ import { money } from '@/utils/money';
 
 /** Choose how to pay (screen PAY-01). */
 export default function PaymentScreen() {
-  const { lines, bill } = useCart();
+  return (
+    <CartGate title="Payment" fallback="/cart">
+      <Payment />
+    </CartGate>
+  );
+}
+
+function Payment() {
+  const { lines, bill, canOrder } = useCart();
   const cards = useCards();
   const choice = usePaymentChoice();
   const [paying, setPaying] = useState(false);
@@ -51,7 +60,11 @@ export default function PaymentScreen() {
       header={<ScreenHeader title="Payment" fallback="/cart" />}
       footer={
         <View style={styles.footer}>
-          {failed ? (
+          {lines.length > 0 && !canOrder ? (
+            <Text style={[styles.total, styles.error]} accessibilityLiveRegion="polite">
+              Something in your cart has sold out. Please go back to your cart.
+            </Text>
+          ) : failed ? (
             <Text style={[styles.total, styles.error]} accessibilityLiveRegion="polite">
               Payment did not go through. Please try again.
             </Text>
@@ -64,7 +77,7 @@ export default function PaymentScreen() {
           <Button
             title="Make payment"
             onPress={pay}
-            disabled={!choice || lines.length === 0}
+            disabled={!choice || !canOrder}
             loading={paying}
           />
         </View>

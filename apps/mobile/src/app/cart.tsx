@@ -4,11 +4,14 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { messageOf } from '@/api/client';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
 import { FormScreen } from '@/components/FormScreen';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { showToast } from '@/components/Toast';
 import { Button } from '@/components/ui/Button';
+import { CartGate } from '@/features/cart/CartGate';
 import { CartRow } from '@/features/cart/CartRow';
 import { type CartLine, removeFromCart, useCart } from '@/features/cart/cart';
 import { addressLines, addressTitle, useAddresses } from '@/features/checkout/addresses';
@@ -18,10 +21,28 @@ import { money } from '@/utils/money';
 
 /** Cart with the bill (screen CART-01). */
 export default function CartScreen() {
+  return (
+    <CartGate title="Your cart">
+      <CartDetails />
+    </CartGate>
+  );
+}
+
+function CartDetails() {
   const insets = useSafeAreaInsets();
-  const { lines, coupon, bill } = useCart();
+  const { lines, coupon, bill, canOrder } = useCart();
   const { selected: address } = useAddresses();
   const [toRemove, setToRemove] = useState<CartLine | null>(null);
+
+  const remove = async () => {
+    setToRemove(null);
+    if (!toRemove) return;
+    try {
+      await removeFromCart(toRemove.id);
+    } catch (problem) {
+      showToast({ title: 'Not removed', message: messageOf(problem), tone: 'error' });
+    }
+  };
 
   const chooseAddress = () => router.push('/checkout/address');
 
@@ -30,12 +51,9 @@ export default function CartScreen() {
     <ConfirmDialog
       visible={!!toRemove}
       title="Remove item?"
-      message={toRemove ? `${toRemove.product.title} will be removed from your cart.` : ''}
+      message={toRemove ? `${toRemove.title} will be removed from your cart.` : ''}
       confirmLabel="Remove"
-      onConfirm={() => {
-        if (toRemove) removeFromCart(toRemove.id);
-        setToRemove(null);
-      }}
+      onConfirm={remove}
       onCancel={() => setToRemove(null)}
     />
   );
@@ -59,10 +77,18 @@ export default function CartScreen() {
       divider
       header={<ScreenHeader title="Your cart" />}
       footer={
-        <Button
-          title="Place order"
-          onPress={() => (address ? router.push('/checkout/payment') : chooseAddress())}
-        />
+        <View style={styles.footer}>
+          {!canOrder && (
+            <Text style={styles.blocked} accessibilityLiveRegion="polite">
+              We do not have enough of everything. Please change the items marked in red.
+            </Text>
+          )}
+          <Button
+            title="Place order"
+            disabled={!canOrder}
+            onPress={() => (address ? router.push('/checkout/payment') : chooseAddress())}
+          />
+        </View>
       }>
       <Pressable
         accessibilityRole="button"
@@ -141,6 +167,8 @@ function BillRow({ label, value, total }: { label: string; value: string; total?
 const styles = StyleSheet.create({
   empty: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: colors.background },
   pressed: { opacity: 0.7 },
+  footer: { gap: 9 },
+  blocked: { ...typography.body, color: colors.danger, textAlign: 'center' },
   address: { marginTop: spacing.lg },
   heading: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 24, color: colors.textPrimary, marginTop: 21 },
   items: { gap: 16, marginTop: 13 },

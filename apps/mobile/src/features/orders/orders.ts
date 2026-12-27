@@ -1,4 +1,4 @@
-import { finishCart, getCartItems } from '@/features/cart/cart';
+import { checkCart, emptyCart } from '@/features/cart/cart';
 import { type Address, addressLines, addressTitle, getSelectedAddress } from '@/features/checkout/addresses';
 import { notify } from '@/features/inbox/inbox';
 import { dayFromNow } from '@/utils/date';
@@ -126,15 +126,19 @@ const change = (id: string, changes: Partial<Order>) =>
 /** Orders everything in the cart. Returns the order number. */
 export async function placeOrder(_paymentId: string): Promise<string> {
   const address = getSelectedAddress();
-  const items = getCartItems();
-  if (!address || items.length === 0) throw new Error('An address and at least one item are needed');
+  const { lines, canOrder } = await checkCart();
+  if (!address || !canOrder) throw new Error('An address and items that we have are needed');
   await wait(1200);
+  // First, so that when this fails there is no order while the cart is still full.
+  await emptyCart();
 
   const now = Date.now();
   const number = String(now).slice(-10);
-  const orders = items.map(
-    (item, index): Order => ({
-      ...item,
+  const orders = lines.map(
+    ({ productId, size, quantity }, index): Order => ({
+      productId,
+      size,
+      quantity,
       id: `${number}-${index}`,
       number,
       status: 'PLACED',
@@ -144,7 +148,6 @@ export async function placeOrder(_paymentId: string): Promise<string> {
     }),
   );
   store.set([...orders, ...store.get()]);
-  finishCart();
   notify({
     category: 'SHIPMENTS',
     title: 'Order placed',

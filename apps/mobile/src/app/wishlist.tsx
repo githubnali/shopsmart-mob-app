@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { messageOf } from '@/api/client';
 import { EmptyState } from '@/components/EmptyState';
 import { FormScreen } from '@/components/FormScreen';
 import { OptionSheet } from '@/components/OptionSheet';
@@ -11,7 +12,7 @@ import { showToast } from '@/components/Toast';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { addToCart } from '@/features/cart/cart';
-import { type Product, sizesInStock, useCatalog } from '@/features/catalog/catalog';
+import { cartIdOf, loadCatalog, type Product, sizesInStock, useCatalog } from '@/features/catalog/catalog';
 import { toggleWishlist, useWishlist } from '@/features/wishlist/wishlist';
 import { colors, fonts, radius, typography } from '@/theme/tokens';
 import { money } from '@/utils/money';
@@ -24,10 +25,21 @@ export default function WishlistScreen() {
   // The last one marked comes first.
   const products = [...ids].reverse().flatMap((id) => getProduct(id) ?? []);
 
-  const move = (product: Product, size?: string) => {
-    addToCart(product.id, size);
-    toggleWishlist(product.id);
-    showToast({ title: 'Moved to cart', message: size ? `${product.title}, size ${size}` : product.title });
+  const [moving, setMoving] = useState<string>(); // the product on its way to the cart
+
+  const move = async (product: Product, size?: string) => {
+    const cartId = cartIdOf(product, size);
+    if (!cartId || moving) return;
+    setMoving(product.id);
+    try {
+      await addToCart(cartId);
+      toggleWishlist(product.id);
+      showToast({ title: 'Moved to cart', message: size ? `${product.title}, size ${size}` : product.title });
+    } catch (problem) {
+      showToast({ title: 'Not moved to cart', message: messageOf(problem), tone: 'error' });
+      void loadCatalog(true); // it may have just sold out
+    }
+    setMoving(undefined);
   };
 
   return (
@@ -67,6 +79,7 @@ export default function WishlistScreen() {
                 <Button
                   title={product.inStock ? 'Move to cart' : 'Sold out'}
                   disabled={!product.inStock}
+                  loading={moving === product.id}
                   variant="outline"
                   size="small"
                   onPress={() => (product.sizes.length > 0 ? setChoosing(product) : move(product))}
@@ -84,7 +97,7 @@ export default function WishlistScreen() {
           options={sizesInStock(choosing)}
           confirmLabel="Move to cart"
           onConfirm={async (size) => {
-            move(choosing, size);
+            await move(choosing, size);
             setChoosing(undefined);
           }}
           onClose={() => setChoosing(undefined)}

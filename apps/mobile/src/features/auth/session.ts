@@ -46,6 +46,7 @@ export type ServerUser = { fullName: string; email: string; phone: string | null
 
 let user = createUser('', '');
 let loggedIn = false;
+let loginNumber = 0;
 const listeners = new Set<() => void>();
 
 export const getUser = () => user;
@@ -59,11 +60,15 @@ const tellScreens = () => listeners.forEach((listener) => listener());
 
 export const isLoggedIn = () => loggedIn;
 
+/** Changes with every login, to notice an answer that was meant for the previous person. */
+export const getLoginNumber = () => loginNumber;
+
 /**
  * Opens the app for this person, with nothing left over from the previous one.
- * A new person starts empty. Others see the sample orders and cart, until those come from the server too.
+ * A new person starts empty. Others see the sample orders, until those come from the server too.
  */
 export function startLogin({ fullName, email, phone }: ServerUser, isNew: boolean) {
+  loginNumber++;
   resetStores(isNew ? 'empty' : 'sample');
   user = createUser(fullName, email, phone?.replace(/^\+91/, ''));
   loggedIn = true;

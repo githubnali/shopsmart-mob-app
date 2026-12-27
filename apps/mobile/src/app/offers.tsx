@@ -2,33 +2,54 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { messageOf } from '@/api/client';
 import { FormScreen } from '@/components/FormScreen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { showToast } from '@/components/Toast';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
-import { chooseCoupon, type Offer, removeCoupon, useCart } from '@/features/cart/cart';
+import { applyCoupon, removeCoupon, useCart } from '@/features/cart/cart';
+import { CartGate } from '@/features/cart/CartGate';
 import { colors, fonts, radius, spacing, typography } from '@/theme/tokens';
 import { money } from '@/utils/money';
 
 /** Coupons for the cart. One can be used per order. No design: made in the same style. */
 export default function OffersScreen() {
+  return (
+    <CartGate title="Offers" fallback="/cart">
+      <Offers />
+    </CartGate>
+  );
+}
+
+function Offers() {
   const { offers, coupon } = useCart();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState<string>(); // the code being changed
 
-  const apply = (offer: Offer) => {
-    chooseCoupon(offer.code);
-    showToast({ title: `${offer.code} applied`, message: `You save ${money(offer.saves)}` });
-    if (router.canGoBack()) router.back();
-    else router.replace('/cart');
+  const apply = async (chosen: string, showProblem: (message: string) => void) => {
+    if (busy) return;
+    setBusy(chosen);
+    try {
+      const { coupon: applied } = await applyCoupon(chosen);
+      if (applied) showToast({ title: `${applied.code} applied`, message: `You save ${money(applied.saves)}` });
+      if (router.canGoBack()) router.back();
+      else router.replace('/cart');
+    } catch (problem) {
+      showProblem(messageOf(problem));
+    }
+    setBusy(undefined);
   };
 
-  const applyTyped = () => {
-    const offer = offers.find((item) => item.code === code.trim().toUpperCase());
-    if (!offer) setError('We do not know this code. Please check it.');
-    else if (offer.reason) setError(offer.reason);
-    else apply(offer);
+  const failed = (message: string) => showToast({ title: 'Offer not changed', message, tone: 'error' });
+  const applyTyped = () => apply(code.trim(), setError);
+
+  const remove = async (applied: string) => {
+    if (busy) return;
+    setBusy(applied);
+    await removeCoupon().catch((problem) => failed(messageOf(problem)));
+    setBusy(undefined);
   };
 
   return (
@@ -51,7 +72,7 @@ export default function OffersScreen() {
             maxLength={20}
           />
         </View>
-        <Button title="Apply" onPress={applyTyped} disabled={!code.trim()} style={styles.apply} />
+        <Button title="Apply" onPress={applyTyped} disabled={!code.trim() || !!busy} style={styles.apply} />
       </View>
 
       <Text style={styles.heading} accessibilityRole="header">
@@ -74,7 +95,8 @@ export default function OffersScreen() {
                   title={applied ? 'Remove' : 'Use'}
                   variant="outline"
                   size="small"
-                  onPress={applied ? removeCoupon : () => apply(offer)}
+                  loading={busy === offer.code}
+                  onPress={() => (applied ? remove(offer.code) : apply(offer.code, failed))}
                 />
               )}
             </View>
