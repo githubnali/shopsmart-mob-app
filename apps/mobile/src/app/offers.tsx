@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { chooseCoupon, type Offer, removeCoupon, useCart } from '@/features/cart/cart';
 import { colors, fonts, radius, spacing, typography } from '@/theme/tokens';
+import { money } from '@/utils/money';
 
 /** Coupons for the cart. One can be used per order. No design: made in the same style. */
 export default function OffersScreen() {
@@ -18,7 +19,7 @@ export default function OffersScreen() {
 
   const apply = (offer: Offer) => {
     chooseCoupon(offer.code);
-    showToast({ title: `${offer.code} applied`, message: `You save $${offer.saves}` });
+    showToast({ title: `${offer.code} applied`, message: `You save ${money(offer.saves)}` });
     if (router.canGoBack()) router.back();
     else router.replace('/cart');
   };
@@ -65,7 +66,7 @@ export default function OffersScreen() {
                 <Text style={[styles.code, !!offer.reason && styles.off]}>{offer.code}</Text>
                 <Text style={styles.title}>{offer.title}</Text>
                 <Text style={[styles.note, !offer.reason && styles.saves]}>
-                  {offer.reason ?? (applied ? `Applied. You save $${offer.saves}` : `You save $${offer.saves}`)}
+                  {offer.reason ?? (applied ? `Applied. You save ${money(offer.saves)}` : `You save ${money(offer.saves)}`)}
                 </Text>
               </View>
               {!offer.reason && (

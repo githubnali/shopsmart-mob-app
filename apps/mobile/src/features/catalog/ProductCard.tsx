@@ -3,10 +3,13 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { IconButton } from '@/components/ui/IconButton';
-import type { Product } from '@/features/catalog/catalogData';
-import { merchantLogos } from '@/features/catalog/merchantLogos';
+import type { Product } from '@/features/catalog/catalog';
 import { toggleWishlist, useWishlist } from '@/features/wishlist/wishlist';
 import { colors, fonts, radius, spacing, typography } from '@/theme/tokens';
+import { money } from '@/utils/money';
+
+/** Under the price: who made it, or that there is none left. */
+const note = (product: Product) => (product.inStock ? product.brand : 'Sold out');
 
 const openProduct = (id: string) => router.push({ pathname: '/product/[id]', params: { id } });
 
@@ -15,7 +18,7 @@ export function ProductGridCard({ product }: { product: Product }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${product.title}, $${product.price}, ${product.merchant}`}
+      accessibilityLabel={`${product.title}, ${money(product.price)}, ${note(product)}`}
       onPress={() => openProduct(product.id)}
       style={({ pressed }) => pressed && styles.pressed}>
       <Image source={product.image} style={styles.gridImage} />
@@ -26,11 +29,10 @@ export function ProductGridCard({ product }: { product: Product }) {
         {product.description}
       </Text>
       <View style={styles.priceRow}>
-        <Text style={styles.price}>${product.price}</Text>
+        <Text style={styles.price}>{money(product.price)}</Text>
         <View style={styles.divider} />
-        {merchantLogos[product.merchant] && <Image source={merchantLogos[product.merchant]} style={styles.logo} />}
-        <Text style={styles.merchant} numberOfLines={1}>
-          {product.merchant}
+        <Text style={styles.note} numberOfLines={1}>
+          {note(product)}
         </Text>
       </View>
     </Pressable>
@@ -45,7 +47,7 @@ export function ProductListCard({ product }: { product: Product }) {
     <View style={styles.listCard}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${product.title}, $${product.price}, on ${product.merchant}`}
+        accessibilityLabel={`${product.title}, ${money(product.price)}, ${note(product)}`}
         onPress={() => openProduct(product.id)}
         style={({ pressed }) => [styles.listMain, pressed && styles.pressed]}>
         <Image source={product.image} style={styles.listImage} />
@@ -56,15 +58,10 @@ export function ProductListCard({ product }: { product: Product }) {
           <Text style={styles.description} numberOfLines={1}>
             {product.description}
           </Text>
-          <Text style={[styles.price, styles.listPrice]}>${product.price}</Text>
-          <View style={styles.listMerchant}>
-            {merchantLogos[product.merchant] && (
-              <Image source={merchantLogos[product.merchant]} style={styles.logo} />
-            )}
-            <Text style={styles.merchant} numberOfLines={1}>
-              On {product.merchant}
-            </Text>
-          </View>
+          <Text style={[styles.price, styles.listPrice]}>{money(product.price)}</Text>
+          <Text style={[styles.note, styles.listNote]} numberOfLines={1}>
+            {note(product)}
+          </Text>
         </View>
       </Pressable>
       <View style={styles.heart}>
@@ -84,9 +81,7 @@ const styles = StyleSheet.create({
   title: { ...typography.body, fontFamily: fonts.semibold, lineHeight: 22 },
   description: { ...typography.caption, lineHeight: 20, color: colors.textSecondary },
   price: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 24, color: colors.textPrimary },
-  merchant: { ...typography.body, flexShrink: 1, color: colors.textMuted },
-
-  logo: { width: 24, height: 24 },
+  note: { ...typography.body, flexShrink: 1, color: colors.textMuted },
 
   gridImage: { width: '100%', aspectRatio: 1, borderRadius: radius.lg, marginBottom: 12 },
   priceRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 7 },
@@ -103,6 +98,6 @@ const styles = StyleSheet.create({
   listImage: { width: 128, height: '100%' },
   listText: { flex: 1, padding: 15 },
   listPrice: { marginTop: 6 },
-  listMerchant: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 'auto', marginRight: 36 },
+  listNote: { marginTop: 'auto', marginRight: 36 },
   heart: { position: 'absolute', right: spacing.lg, bottom: 15 },
 });

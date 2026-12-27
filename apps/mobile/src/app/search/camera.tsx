@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '@/components/Toast';
 import { IconButton } from '@/components/ui/IconButton';
-import type { Product } from '@/features/catalog/catalogData';
+import type { Product } from '@/features/catalog/catalog';
 import { MatchesSheet } from '@/features/search/MatchesSheet';
 import { Scanner } from '@/features/search/Scanner';
 import { findMatches } from '@/features/search/visualSearch';

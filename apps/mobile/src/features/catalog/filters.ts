@@ -1,4 +1,4 @@
-import { categoryGroups, type ColorId, type Product } from '@/features/catalog/catalogData';
+import type { Catalog, ColorId, Product } from '@/features/catalog/catalog';
 
 export type Filters = {
   /** Category tags. */
@@ -36,8 +36,8 @@ export type Facet = { value: string; name: string; count: number };
 const byCount = (a: Facet, b: Facet) => b.count - a.count;
 
 /** The categories these products belong to, with the most products first. */
-export function getCategoryFacets(products: Product[]): Facet[] {
-  const names = new Map(categoryGroups.flatMap((group) => group.items).map((item) => [item.tag, item.name]));
+export function getCategoryFacets(products: Product[], menu: Catalog['menu']): Facet[] {
+  const names = new Map(menu.flatMap((group) => group.items).map((item) => [item.tag, item.name]));
   return [...names]
     .map(([value, name]) => ({ value, name, count: products.filter((p) => p.tags.includes(value)).length }))
     .filter((facet) => facet.count > 0)

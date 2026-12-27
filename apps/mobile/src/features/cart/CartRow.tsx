@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { type CartLine, MAX_QUANTITY, setQuantity } from '@/features/cart/cart';
 import { colors, fonts, radius, typography } from '@/theme/tokens';
+import { money } from '@/utils/money';
 
 /** One product in the cart, with buttons for the quantity. `onRemove` is asked when it would become 0. */
 export function CartRow({ line, onRemove }: { line: CartLine; onRemove: () => void }) {
@@ -25,7 +26,7 @@ export function CartRow({ line, onRemove }: { line: CartLine; onRemove: () => vo
           {size ? `Size ${size} · ${product.description}` : product.description}
         </Text>
         <View style={styles.bottom}>
-          <Text style={styles.price}>${product.price * quantity}</Text>
+          <Text style={styles.price}>{money(product.price * quantity)}</Text>
           <View style={styles.stepper}>
             <StepButton
               label={quantity > 1 ? `One less ${product.title}` : `Remove ${product.title}`}

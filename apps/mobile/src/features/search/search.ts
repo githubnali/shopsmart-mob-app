@@ -1,7 +1,7 @@
-import { categoryGroups, getAllProducts, type Product } from '@/features/catalog/catalogData';
+import type { Catalog, Product } from '@/features/catalog/catalog';
 import { createStore } from '@/utils/store';
 
-/** TEST STAND-IN for the server's search (GET /v1/search). It looks through the sample products only. */
+/** Search. It looks through the products that the app has loaded (see catalog.ts). */
 
 /** Different words for the same thing. */
 const synonyms: Record<string, string> = {
@@ -41,13 +41,12 @@ function isNearly(a: string, b: string) {
   return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
 }
 
-const groupWords: Record<string, string> = { mens: 'men menswear', womens: 'women womenswear', gadgets: 'gadget earphone' };
-const categoryNames = new Map(categoryGroups.flatMap((group) => group.items).map((item) => [item.tag, item.name]));
-
 /** Every word that can find a product. */
-function wordsOf(product: Product) {
-  const tags = product.tags.map((tag) => groupWords[tag] ?? categoryNames.get(tag) ?? '');
-  const text = [product.title, product.description, product.brand, product.merchant, ...product.colors, ...tags].join(' ');
+function wordsOf(product: Product, { categories }: Catalog) {
+  const tags = categories
+    .filter(({ tag }) => product.tags.includes(tag))
+    .flatMap(({ tag, name, title }) => [tag, name, title]);
+  const text = [product.title, product.description, product.brand, ...product.colors, ...tags].join(' ');
   const words = toWords(text);
   const found = [...words, ...withSynonyms(words)];
   // The other words for the same thing too, so that a mistake in one of them ("hedphones") is understood.
@@ -56,12 +55,12 @@ function wordsOf(product: Product) {
 }
 
 /** Products that match every word. A small typing mistake is fine when nothing matches exactly. */
-export function searchProducts(query: string): Product[] {
+export function searchProducts(catalog: Catalog, query: string): Product[] {
   const wanted = withSynonyms(toWords(query));
   if (wanted.length === 0) return [];
   const find = (fits: (word: string, want: string) => boolean) =>
-    getAllProducts().filter((product) => {
-      const words = wordsOf(product);
+    catalog.products.filter((product) => {
+      const words = wordsOf(product, catalog);
       return wanted.every((want) => words.some((word) => fits(word, want)));
     });
 
@@ -70,16 +69,16 @@ export function searchProducts(query: string): Product[] {
 }
 
 /** Up to 6 ready-made searches for the letters typed so far. */
-export function getSuggestions(typed: string): string[] {
+export function getSuggestions(catalog: Catalog, typed: string): string[] {
   const text = typed.trim().toLowerCase();
   if (text.length < 2) return [];
   const names = [
-    ...categoryNames.values(),
-    ...getAllProducts().map((product) => product.brand),
-    ...getAllProducts().map((product) => product.title),
+    ...catalog.menu.flatMap((group) => group.items).map((item) => item.name),
+    ...catalog.products.map((product) => product.brand),
+    ...catalog.products.map((product) => product.title),
   ];
   return [...new Set(names)]
-    .filter((name) => ` ${name.toLowerCase()}`.includes(` ${text}`) && searchProducts(name).length > 0)
+    .filter((name) => ` ${name.toLowerCase()}`.includes(` ${text}`) && searchProducts(catalog, name).length > 0)
     .slice(0, 6);
 }
 

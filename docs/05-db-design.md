@@ -245,6 +245,12 @@ CREATE TABLE serviceable_postal_codes (
 
 ### 3.3 Catalogue
 
+> **Decided 2026-12-27:** Shopsmart sells its own stock, so there is no `merchants` table.
+>
+> **Built so far:** a simpler version, in `apps/server/migrations/0007_catalog.sql`. A product can be in several
+> categories (`product_categories`), its price is the same for every size, and each size has its own stock
+> (`product_variants`). The plan below stays for later: reserved stock, prices per size, photo search and reviews.
+
 ```sql
 CREATE TABLE merchants (                       -- "Myntra", "Amazon", own sellers
   id                uuid PRIMARY KEY,

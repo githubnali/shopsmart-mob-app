@@ -7,7 +7,7 @@ import { FormScreen } from '@/components/FormScreen';
 import { OptionSheet } from '@/components/OptionSheet';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Button } from '@/components/ui/Button';
-import { getProduct, getSizes } from '@/features/catalog/catalogData';
+import { sizesInStock, useCatalog } from '@/features/catalog/catalog';
 import { AddressText } from '@/features/checkout/AddressText';
 import { ItemCard } from '@/features/orders/ItemCard';
 import {
@@ -30,6 +30,7 @@ const RETURN_REASONS = ['Does not fit', 'Not as described', 'Damaged or faulty',
 /** Track one order (screen TRK-01), and cancel, exchange or return it. */
 export default function TrackOrderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { getProduct } = useCatalog();
   const order = useOrders().find((item) => item.id === id);
   const product = order && getProduct(order.productId);
   const reviewed = !!useOwnReview(order?.productId ?? '');
@@ -43,8 +44,7 @@ export default function TrackOrderScreen() {
     );
   }
 
-  const sizes = getSizes(product);
-  const otherSizes = [...sizes.main, ...sizes.more].filter((size) => size !== order.size);
+  const otherSizes = sizesInStock(product).filter((size) => size !== order.size);
   const openRequest = () => router.push({ pathname: '/request/[id]', params: { id } });
 
   const cancel = async (reason: string) => {

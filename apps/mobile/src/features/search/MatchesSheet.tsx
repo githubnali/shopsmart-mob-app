@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
-import type { Product } from '@/features/catalog/catalogData';
+import type { Product } from '@/features/catalog/catalog';
 import { ProductGrid } from '@/features/catalog/ProductGrid';
 import { colors, radius, spacing, typography } from '@/theme/tokens';
 

@@ -5,19 +5,20 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FormScreen } from '@/components/FormScreen';
 import { HeaderIcons } from '@/components/HeaderIcons';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { brandTag, getAllProducts, getProducts } from '@/features/catalog/catalogData';
+import { useCatalog } from '@/features/catalog/catalog';
 import { getBrandFacets } from '@/features/catalog/filters';
 import { colors, fonts, radius, typography } from '@/theme/tokens';
 
 /** Every brand, opened with "See more" on Home. No design: made in the same style. */
 export default function BrandsScreen() {
-  const brands = getBrandFacets(getAllProducts()).sort((a, b) => a.name.localeCompare(b.name));
+  const { products: all } = useCatalog();
+  const brands = getBrandFacets(all).sort((a, b) => a.name.localeCompare(b.name));
 
   return (
     <FormScreen header={<ScreenHeader title="Brands" align="left" right={<HeaderIcons />} />}>
       <View style={styles.grid}>
         {brands.map(({ name, count }) => {
-          const tag = brandTag(name);
+          const { brandTag: tag, image } = all.find((product) => product.brand === name)!;
           const products = count === 1 ? '1 product' : `${count} products`;
           return (
             <View key={name} style={styles.cell}>
@@ -26,7 +27,7 @@ export default function BrandsScreen() {
                 accessibilityLabel={`${name}, ${products}`}
                 onPress={() => router.push({ pathname: '/listing/[tag]', params: { tag } })}
                 style={({ pressed }) => pressed && styles.pressed}>
-                <Image source={getProducts(tag)[0].image} style={styles.photo} />
+                <Image source={image} style={styles.photo} />
                 <Text style={styles.name} numberOfLines={1}>
                   {name}
                 </Text>

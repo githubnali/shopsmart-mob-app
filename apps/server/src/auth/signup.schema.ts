@@ -11,6 +11,12 @@ const PASSWORD = 'Use at least 8 characters, with a letter and a number';
 /** Invisible characters, such as line breaks. */
 const hidden = /\p{Cc}/u;
 
+/** Also used for choosing a new password. */
+export const passwordRule = z
+  .string(PASSWORD)
+  .max(128, 'Use at most 128 characters')
+  .refine((password) => password.length >= 8 && /[a-z]/i.test(password) && /\d/.test(password), PASSWORD);
+
 export const signUpSchema = z.object({
   fullName: z
     .string(NAME)
@@ -23,10 +29,7 @@ export const signUpSchema = z.object({
     .trim()
     .max(254, EMAIL)
     .refine((email) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) && !hidden.test(email), EMAIL),
-  password: z
-    .string(PASSWORD)
-    .max(128, 'Use at most 128 characters')
-    .refine((password) => password.length >= 8 && /[a-z]/i.test(password) && /\d/.test(password), PASSWORD),
+  password: passwordRule,
   termsAccepted: z.literal(true, 'Please agree to the user agreement and privacy policy'),
 });
 

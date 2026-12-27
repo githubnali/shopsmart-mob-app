@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { RangeSlider, StepSlider } from '@/components/ui/Slider';
 import { TextField } from '@/components/ui/TextField';
-import { type Product, productColors } from '@/features/catalog/catalogData';
+import { type Product, productColors, useCatalog } from '@/features/catalog/catalog';
 import {
   applyFilters,
   countFilters,
@@ -19,6 +19,7 @@ import {
   noFilters,
 } from '@/features/catalog/filters';
 import { colors, fonts, radius, typography } from '@/theme/tokens';
+import { money } from '@/utils/money';
 
 const DISCOUNTS = [0, 20, 40, 60, 80, 100];
 const BRANDS_SHOWN = 3;
@@ -45,6 +46,7 @@ export function FiltersScreen({ visible, onClose, ...content }: FiltersScreenPro
 const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((i) => i !== item) : [...list, item]);
 
 function Content({ products, value, onApply, onClose }: Omit<FiltersScreenProps, 'visible'>) {
+  const { menu } = useCatalog();
   const [draft, setDraft] = useState(value);
   const [brandSearch, setBrandSearch] = useState<string>(); // not set = the search box is hidden
   const [allColors, setAllColors] = useState(false);
@@ -97,7 +99,7 @@ function Content({ products, value, onApply, onClose }: Omit<FiltersScreenProps,
       }>
       <Heading title="Categories" first />
       <View style={styles.chips}>
-        {getCategoryFacets(products).map((category) => (
+        {getCategoryFacets(products, menu).map((category) => (
           <Chip
             key={category.value}
             multi
@@ -154,7 +156,7 @@ function Content({ products, value, onApply, onClose }: Omit<FiltersScreenProps,
         </View>
       )}
 
-      <Heading title="Price" value={`$${price[0]} - $${price[1]}`} />
+      <Heading title="Price" value={`${money(price[0])} - ${money(price[1])}`} />
       <View style={styles.price}>
         <RangeSlider
           label="price"

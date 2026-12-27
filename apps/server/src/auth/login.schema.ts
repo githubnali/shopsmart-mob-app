@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** No invisible characters, such as line breaks. The database cannot store some of them. */
-const line = (max: number) =>
+export const line = (max: number) =>
   z
     .string()
     .trim()

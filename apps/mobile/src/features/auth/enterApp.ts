@@ -8,9 +8,8 @@ export function enterApp() {
   router.replace('/home');
 }
 
-/** Opens Login after signing out and clears the app's screens, so "back" cannot return to them. */
+/** Opens Login after signing out. Ending the login also closes the private pages, so "back" cannot return to them. */
 export function leaveApp() {
-  if (router.canDismiss()) router.dismissAll();
   router.replace('/login');
   endLogin();
 }

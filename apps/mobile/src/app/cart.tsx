@@ -14,6 +14,7 @@ import { type CartLine, removeFromCart, useCart } from '@/features/cart/cart';
 import { addressLines, addressTitle, useAddresses } from '@/features/checkout/addresses';
 import { AddressText } from '@/features/checkout/AddressText';
 import { colors, fonts, spacing, typography } from '@/theme/tokens';
+import { money } from '@/utils/money';
 
 /** Cart with the bill (screen CART-01). */
 export default function CartScreen() {
@@ -93,7 +94,7 @@ export default function CartScreen() {
           <View style={styles.offerText}>
             <Text style={styles.code}>{coupon.code}</Text>
             <Text style={styles.saved}>
-              You have <Text style={styles.savedAmount}>saved ${bill.discount}</Text>
+              You have <Text style={styles.savedAmount}>saved {money(bill.discount)}</Text>
             </Text>
           </View>
           <View style={styles.offerRight}>
@@ -117,11 +118,11 @@ export default function CartScreen() {
       )}
 
       <View style={styles.bill}>
-        <BillRow label="Item total" value={`$${bill.itemTotal}`} />
-        <BillRow label="Shipping charges" value={`+ $${bill.shipping}`} />
-        {bill.discount > 0 && <BillRow label="Discount" value={`- $${bill.discount}`} />}
-        <BillRow label="Taxes" value={`+ $${bill.taxes}`} />
-        <BillRow label="To pay" value={`$${bill.toPay}`} total />
+        <BillRow label="Item total" value={money(bill.itemTotal)} />
+        <BillRow label="Shipping charges" value={`+ ${money(bill.shipping)}`} />
+        {bill.discount > 0 && <BillRow label="Discount" value={`- ${money(bill.discount)}`} />}
+        <BillRow label="Taxes" value={`+ ${money(bill.taxes)}`} />
+        <BillRow label="To pay" value={money(bill.toPay)} total />
       </View>
       {dialog}
     </FormScreen>

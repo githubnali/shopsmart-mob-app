@@ -7,7 +7,7 @@ import { FormScreen } from '@/components/FormScreen';
 import { Button } from '@/components/ui/Button';
 import { CodeInput } from '@/components/ui/CodeInput';
 import { Spinner } from '@/components/ui/Spinner';
-import { resendCode, verifyCode } from '@/features/auth/authApi';
+import { codeMessage, resendCode, verifyCode } from '@/features/auth/authApi';
 import { BackHeader } from '@/features/auth/BackHeader';
 import { enterApp } from '@/features/auth/enterApp';
 import { StepIntro } from '@/features/auth/StepIntro';
@@ -40,7 +40,7 @@ export default function VerifyScreen() {
       return;
     } catch (problem) {
       setCode('');
-      setError(wrongCode(problem) ?? messageOf(problem));
+      setError(codeMessage(problem));
     }
     setVerifying(false);
   };
@@ -105,14 +105,6 @@ export default function VerifyScreen() {
       )}
     </FormScreen>
   );
-}
-
-/** Tells how many tries are left. Undefined when something else went wrong. */
-function wrongCode(problem: unknown) {
-  if (!(problem instanceof ApiProblem) || problem.code !== 'OTP_INVALID') return undefined;
-  const left = Number(problem.details.attemptsRemaining);
-  if (left === 0) return 'That code is not correct. Please ask for a new code.';
-  return `That code is not correct. You have ${left} ${left === 1 ? 'try' : 'tries'} left.`;
 }
 
 const styles = StyleSheet.create({

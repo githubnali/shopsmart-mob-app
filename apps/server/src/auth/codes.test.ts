@@ -140,7 +140,7 @@ test("signing up again stops the first code, so it cannot approve someone else's
 
 test('wrong requests are refused politely', async () => {
   assert.equal((await verify('not-an-id', '1234')).status, 400);
-  assert.equal((await verify('0193f0a0-0000-7000-8000-000000000000', '1234')).status, 404);
+  assert.equal((await verify('0193f0a0-0000-7000-8000-000000000000', '1234')).status, 422);
   for (const code of ['123', '12345', 'abcd', '١٢٣٤']) {
     assert.equal((await verify('0193f0a0-0000-7000-8000-000000000000', code)).status, 400);
   }

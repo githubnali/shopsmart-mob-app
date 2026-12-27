@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
-import type { Product } from '@/features/catalog/catalogData';
+import type { Product } from '@/features/catalog/catalog';
 import { ProductGridCard } from '@/features/catalog/ProductCard';
 
 /** Products side by side, in two separate columns, so a long title only pushes down the cards below it. */

@@ -1,10 +1,10 @@
-import { ApiProblem, call, callPublic, forgetTokens, onLoginEnded, readTokens, saveTokens } from '@/api/client';
+import { ApiProblem, call, callPublic, forgetTokens, messageOf, onLoginEnded, readTokens, saveTokens } from '@/api/client';
 import { showToast } from '@/components/Toast';
 
 import { leaveApp } from './enterApp';
 import { isLoggedIn, type ServerUser, startLogin } from './session';
 
-/** Signing up, logging in and logging out on the server. Resetting a password is still a stand-in: see below. */
+/** Signing up, logging in, logging out and forgotten passwords, on the server. */
 
 export type SignUpDetails = { fullName: string; email: string; password: string };
 
@@ -56,28 +56,22 @@ async function open({ accessToken, refreshToken, user }: Session) {
   startLogin(user, user.isNewUser);
 }
 
-/*
- * TEST STAND-IN: resetting a password. Nothing is sent or changed, and the code is always 0001. To replace with
- *   requestPasswordReset -> POST /v1/auth/password/forgot
- *   verifyResetCode      -> POST /v1/auth/otp/verify
- *   resetPassword        -> POST /v1/auth/password/reset
- */
-const TEST_CODE = '0001';
-
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
 /** Always succeeds, even for unknown accounts, so nobody can test which accounts exist. */
-export async function requestPasswordReset(_identifier: string): Promise<void> {
-  await wait(800);
+export const requestPasswordReset = (identifier: string) => callPublic<SentCode>('/auth/password/forgot', { identifier });
+
+export const verifyResetCode = (challengeId: string, code: string) =>
+  callPublic<{ resetToken: string }>('/auth/otp/verify', { challengeId, code });
+
+/** Changes the password. The server also logs the person out everywhere, so this phone forgets its login too. */
+export async function resetPassword(resetToken: string, newPassword: string) {
+  await callPublic('/auth/password/reset', { resetToken, newPassword });
+  await forgetTokens();
 }
 
-export async function verifyResetCode(_identifier: string, code: string): Promise<{ resetToken?: string }> {
-  await wait(800);
-  return { resetToken: code === TEST_CODE ? 'test-reset-token' : undefined };
-}
-
-/** `ok` is false when the reset has expired and the person must start again. */
-export async function resetPassword(_resetToken: string, _newPassword: string): Promise<{ ok: boolean }> {
-  await wait(800);
-  throw new ApiProblem('NOT_BUILT', 'This is not connected to the server yet, so your password has not changed.');
+/** What to show when a code is refused, with how many tries are left. */
+export function codeMessage(problem: unknown) {
+  const left = problem instanceof ApiProblem && problem.code === 'OTP_INVALID' && problem.details.attemptsRemaining;
+  if (typeof left !== 'number') return messageOf(problem);
+  if (left === 0) return 'That code is not correct. Please ask for a new code.';
+  return `That code is not correct. You have ${left} ${left === 1 ? 'try' : 'tries'} left.`;
 }

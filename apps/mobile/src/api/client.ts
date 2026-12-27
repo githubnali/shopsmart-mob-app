@@ -32,6 +32,12 @@ let whenEnded = () => {};
 /** Calls the server without a login. */
 export const callPublic = <T>(path: string, body: object) => send<T>('POST', path, body);
 
+/** Reads something that everyone may see. */
+export const getPublic = <T>(path: string) => send<T>('GET', path);
+
+/** The full address of a photo. The server gives only the last part, because its own address can differ. */
+export const photoAddress = (path: string) => (path.startsWith('http') ? path : SERVER + path);
+
 /** Calls the server as the person who is logged in. Gets a new access token when the old one has run out. */
 export async function call<T>(method: string, path: string, body?: object): Promise<T> {
   const token = accessToken ?? (await renew());

@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
 
-import type { Product } from '@/features/catalog/catalogData';
+import type { Product } from '@/features/catalog/catalog';
 import { colors, fonts, radius, typography } from '@/theme/tokens';
 
 /** An ordered product, with its photo filling the left edge of the card. */

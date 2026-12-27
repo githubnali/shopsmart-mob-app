@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react';
 import { ToastHost } from '@/components/Toast';
 import { restoreLogin } from '@/features/auth/authApi';
 import { useLoggedIn } from '@/features/auth/session';
+import { CatalogGate } from '@/features/catalog/CatalogGate';
 import { colors } from '@/theme/tokens';
 
 // Keep the splash screen visible until the fonts are ready and we know whether someone is logged in.
@@ -80,6 +81,9 @@ export default function RootLayout() {
     <>
       <StatusBar style="dark" />
       <Stack
+        screenLayout={({ route, children }) =>
+          privatePages.includes(route.name) ? <CatalogGate>{children}</CatalogGate> : children
+        }
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: colors.background },

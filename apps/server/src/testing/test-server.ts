@@ -43,16 +43,18 @@ export async function startTestServer(name: string) {
     await stop();
     throw error;
   }
-  const address = await app.getUrl();
+  const address = `${await app.getUrl()}/v1`;
 
   return {
     db,
+    /** Where this server listens, including /v1. */
+    address,
     databaseUrl: url.href,
     stop,
     /** Sends a request to /v1. A string is sent as it is, to test broken requests. */
-    async post(path: string, body: unknown, accessToken?: string) {
-      const response = await fetch(`${address}/v1${path}`, {
-        method: 'POST',
+    async post(path: string, body: unknown, accessToken?: string, method = 'POST') {
+      const response = await fetch(address + path, {
+        method,
         headers: {
           'Content-Type': 'application/json',
           ...(accessToken && { Authorization: `Bearer ${accessToken}` }),
@@ -63,7 +65,7 @@ export async function startTestServer(name: string) {
       return { status: response.status, headers: response.headers, body: text ? JSON.parse(text) : undefined };
     },
     async get(path: string, accessToken?: string) {
-      const response = await fetch(`${address}/v1${path}`, {
+      const response = await fetch(address + path, {
         headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
       });
       return { status: response.status, body: await response.json() };
@@ -71,7 +73,7 @@ export async function startTestServer(name: string) {
     mails: (to: string) => mailer.sent.filter((mail) => mail.to === to),
     /** The code in the newest email to this address. */
     lastCode(to: string) {
-      const code = /\b\d{4}\b/.exec(mailer.sent.findLast((mail) => mail.to === to)?.text ?? '')?.[0];
+      const code = /\b(\d{6}|\d{4})\b/.exec(mailer.sent.findLast((mail) => mail.to === to)?.text ?? '')?.[0];
       if (!code) throw new Error(`No code was sent to ${to}`);
       return code;
     },

@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/Button';
-import { getProduct, getSimilar } from '@/features/catalog/catalogData';
+import { useCatalog } from '@/features/catalog/catalog';
 import { ProductGrid } from '@/features/catalog/ProductGrid';
 import { ItemCard } from '@/features/orders/ItemCard';
 import { useOrders } from '@/features/orders/orders';
@@ -14,6 +14,7 @@ import { colors, fonts, spacing, typography } from '@/theme/tokens';
 export default function SuccessScreen() {
   const insets = useSafeAreaInsets();
   const { number } = useLocalSearchParams<{ number: string }>();
+  const { getProduct, getSimilar } = useCatalog();
   const orders = useOrders().filter((order) => order.number === number);
   const products = orders.flatMap((order) => getProduct(order.productId) ?? []);
   const similar = products[0]

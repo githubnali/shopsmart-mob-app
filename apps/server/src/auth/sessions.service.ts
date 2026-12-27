@@ -92,6 +92,14 @@ export class SessionsService {
     await this.close(this.pool, sessionId, 'LOGOUT');
   }
 
+  /** Logs the person out on all their phones. */
+  async closeAll(db: PoolClient, userId: string, reason: 'PASSWORD_RESET') {
+    await db.query(
+      'UPDATE sessions SET revoked_at = now(), revoke_reason = $2 WHERE user_id = $1 AND revoked_at IS NULL',
+      [userId, reason],
+    );
+  }
+
   /** False after logging out, or when the account was blocked or deleted. */
   async isOpen({ sessionId, userId }: Login): Promise<boolean> {
     const { rowCount } = await this.pool.query(

@@ -1,11 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { hash } from '@node-rs/argon2';
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import { v7 as newId } from 'uuid';
 
 import { ApiError } from '../common/api-error.js';
 import { transaction } from '../database/transaction.js';
-import { CodesService } from './codes.service.js';
+import { CodesService, consumed } from './codes.service.js';
+import type { Device } from './login.schema.js';
+import { PasswordService } from './password.service.js';
+import { SessionsService } from './sessions.service.js';
 import type { SignUp } from './signup.schema.js';
 
 @Injectable()
@@ -13,6 +16,8 @@ export class AuthService {
   constructor(
     @Inject(Pool) private readonly pool: Pool,
     private readonly codes: CodesService,
+    private readonly sessions: SessionsService,
+    private readonly passwords: PasswordService,
   ) {}
 
   /** Saves a new person and emails them a code. They cannot log in until they enter it. */
@@ -40,8 +45,29 @@ export class AuthService {
 
       // Earlier codes must stop working here. Otherwise a stranger could sign up again with someone's email and
       // their own password, and the owner's first code would then approve the stranger's password.
-      return this.codes.create(db, user.id, user.email);
+      return this.codes.create(db, user.id, user.email, 'SIGNUP_EMAIL');
     });
     return this.codes.send(newCode);
+  }
+
+  /** Checks a code. A sign-up code logs the person in, and a reset code lets them choose a new password. */
+  verifyCode(challengeId: string, code: string, device?: Device) {
+    return this.codes.check(challengeId, code, async (db, { userId, purpose }) =>
+      purpose === 'PASSWORD_RESET' ? this.passwords.createToken(db, userId) : this.activate(db, userId, device),
+    );
+  }
+
+  private async activate(db: PoolClient, userId: string, device?: Device) {
+    const { rows } = await db.query<{ id: string; fullName: string; email: string }>(
+      `UPDATE users SET status = 'ACTIVE', email_verified_at = now(), updated_at = now()
+       WHERE id = $1 AND status = 'PENDING_VERIFICATION'
+       RETURNING id, full_name AS "fullName", email`,
+      [userId],
+    );
+    if (!rows[0]) throw consumed();
+    return {
+      ...(await this.sessions.create(db, userId, device)),
+      user: { ...rows[0], phone: null, isNewUser: true },
+    };
   }
 }

@@ -8,6 +8,8 @@ import { CodesService } from './codes.service.js';
 import { CurrentLogin, Public } from './login.guard.js';
 import { type LoginDetails, loginSchema, type Refresh, refreshSchema } from './login.schema.js';
 import { LoginService } from './login.service.js';
+import { type Forgot, forgotSchema, type Reset, resetSchema } from './password.schema.js';
+import { PasswordService } from './password.service.js';
 import { SessionsService } from './sessions.service.js';
 import { type SignUp, signUpSchema } from './signup.schema.js';
 
@@ -19,6 +21,7 @@ export class AuthController {
     private readonly codes: CodesService,
     private readonly login: LoginService,
     private readonly sessions: SessionsService,
+    private readonly passwords: PasswordService,
   ) {}
 
   @Public()
@@ -31,7 +34,7 @@ export class AuthController {
   @Post('otp/verify')
   @HttpCode(200)
   verify(@Body(new Validate(verifySchema)) { challengeId, code, device }: Verify) {
-    return this.codes.verify(challengeId, code, device);
+    return this.auth.verifyCode(challengeId, code, device);
   }
 
   @Public()
@@ -54,6 +57,20 @@ export class AuthController {
   @HttpCode(200)
   refresh(@Body(new Validate(refreshSchema)) { refreshToken }: Refresh) {
     return this.sessions.refresh(refreshToken);
+  }
+
+  @Public()
+  @Post('password/forgot')
+  @HttpCode(202)
+  forgotPassword(@Body(new Validate(forgotSchema)) { identifier }: Forgot) {
+    return this.passwords.forgot(identifier);
+  }
+
+  @Public()
+  @Post('password/reset')
+  @HttpCode(204)
+  resetPassword(@Body(new Validate(resetSchema)) details: Reset) {
+    return this.passwords.reset(details);
   }
 
   @Post('logout')

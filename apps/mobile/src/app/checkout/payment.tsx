@@ -12,6 +12,7 @@ import { useCards } from '@/features/checkout/cards';
 import { selectPayment, usePaymentChoice } from '@/features/checkout/payment';
 import { placeOrder } from '@/features/orders/orders';
 import { colors, fonts, radius, typography } from '@/theme/tokens';
+import { money } from '@/utils/money';
 
 /** Choose how to pay (screen PAY-01). */
 export default function PaymentScreen() {
@@ -57,7 +58,7 @@ export default function PaymentScreen() {
           ) : (
             <Text style={styles.total}>
               {lines.length} {lines.length === 1 ? 'item' : 'items'} bill total{' '}
-              <Text style={styles.amount}>${bill.toPay}</Text>
+              <Text style={styles.amount}>{money(bill.toPay)}</Text>
             </Text>
           )}
           <Button

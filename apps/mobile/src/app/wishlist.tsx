@@ -11,12 +11,14 @@ import { showToast } from '@/components/Toast';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { addToCart } from '@/features/cart/cart';
-import { getProduct, getSizes, type Product } from '@/features/catalog/catalogData';
+import { type Product, sizesInStock, useCatalog } from '@/features/catalog/catalog';
 import { toggleWishlist, useWishlist } from '@/features/wishlist/wishlist';
 import { colors, fonts, radius, typography } from '@/theme/tokens';
+import { money } from '@/utils/money';
 
 /** Products marked with a heart. No design: made in the same style. */
 export default function WishlistScreen() {
+  const { getProduct } = useCatalog();
   const ids = useWishlist();
   const [choosing, setChoosing] = useState<Product>(); // the product that still needs a size
   // The last one marked comes first.
@@ -27,8 +29,6 @@ export default function WishlistScreen() {
     toggleWishlist(product.id);
     showToast({ title: 'Moved to cart', message: size ? `${product.title}, size ${size}` : product.title });
   };
-
-  const sizes = choosing && getSizes(choosing);
 
   return (
     <FormScreen header={<ScreenHeader title="Wishlist" />}>
@@ -48,14 +48,14 @@ export default function WishlistScreen() {
               <View key={product.id} style={styles.cell}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`${product.title}, $${product.price}, ${product.merchant}`}
+                  accessibilityLabel={`${product.title}, ${money(product.price)}, ${product.brand}`}
                   onPress={() => router.push({ pathname: '/product/[id]', params: { id: product.id } })}
                   style={({ pressed }) => pressed && styles.pressed}>
                   <Image source={product.image} style={styles.photo} />
                   <Text style={styles.title} numberOfLines={1}>
                     {product.title}
                   </Text>
-                  <Text style={styles.price}>${product.price}</Text>
+                  <Text style={styles.price}>{money(product.price)}</Text>
                 </Pressable>
                 <View style={styles.heart}>
                   <IconButton
@@ -65,10 +65,11 @@ export default function WishlistScreen() {
                   />
                 </View>
                 <Button
-                  title="Move to cart"
+                  title={product.inStock ? 'Move to cart' : 'Sold out'}
+                  disabled={!product.inStock}
                   variant="outline"
                   size="small"
-                  onPress={() => (getSizes(product).main.length > 0 ? setChoosing(product) : move(product))}
+                  onPress={() => (product.sizes.length > 0 ? setChoosing(product) : move(product))}
                 />
               </View>
             ))}
@@ -76,11 +77,11 @@ export default function WishlistScreen() {
         </>
       )}
 
-      {choosing && sizes && (
+      {choosing && (
         <OptionSheet
           title="Choose a size"
           message={choosing.title}
-          options={sizes.main}
+          options={sizesInStock(choosing)}
           confirmLabel="Move to cart"
           onConfirm={async (size) => {
             move(choosing, size);

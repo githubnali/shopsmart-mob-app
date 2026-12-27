@@ -1,4 +1,4 @@
-import type { Product } from '@/features/catalog/catalogData';
+import type { Product } from '@/features/catalog/catalog';
 
 export const sortOptions = [
   { id: 'relevance', label: 'Relevance' },

@@ -1,12 +1,13 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { messageOf } from '@/api/client';
 import { FormScreen } from '@/components/FormScreen';
 import { Button } from '@/components/ui/Button';
 import { PromptLink } from '@/components/ui/PromptLink';
 import { TextField } from '@/components/ui/TextField';
-import { requestPasswordReset, verifyResetCode } from '@/features/auth/authApi';
+import { codeMessage, requestPasswordReset, verifyResetCode } from '@/features/auth/authApi';
 import { BackHeader } from '@/features/auth/BackHeader';
 import { openEmailApp } from '@/features/auth/openEmailApp';
 import { setResetToken } from '@/features/auth/passwordReset';
@@ -14,36 +15,38 @@ import { StepIntro } from '@/features/auth/StepIntro';
 import { useResendWait } from '@/features/auth/useResendWait';
 import { colors, spacing, typography } from '@/theme/tokens';
 
-const CODE_LENGTH = 4;
+/** Longer than the 4 digits in the design, because this code opens an existing account. */
+const CODE_LENGTH = 6;
 
 /** Password reset, step 2: enter the code we sent (screen FP-03). */
 export default function ResetCodeScreen() {
-  const { identifier = '' } = useLocalSearchParams<{ identifier?: string }>();
+  const { identifier = '', ...params } = useLocalSearchParams<{ identifier?: string; challengeId?: string }>();
+  const [challengeId, setChallengeId] = useState(params.challengeId); // changes when a new code is sent
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const { wait, startWait, clearWait } = useResendWait();
+  const { wait, startWait, clearWait } = useResendWait(true);
 
   // The design only covers email; a phone number gets the same screen with "phone" wording.
   const isPhone = !!identifier && !identifier.includes('@');
+
+  // Opened without asking for a code first.
+  if (!challengeId) return <Redirect href="/forgot-password" />;
 
   const submit = async () => {
     if (code.length < CODE_LENGTH || submitting) return;
     setSubmitting(true);
     setError('');
     try {
-      const { resetToken } = await verifyResetCode(identifier, code);
-      if (resetToken) {
-        setResetToken(resetToken);
-        // The code is used up now, so "back" from the next screen should skip this one.
-        router.replace('/reset-password');
-        return;
-      }
+      const { resetToken } = await verifyResetCode(challengeId, code);
+      setResetToken(resetToken);
+      // The code is used up now, so "back" from the next screen should skip this one.
+      router.replace('/reset-password');
+      return;
+    } catch (problem) {
       setCode('');
-      setError('That code is not correct. Please try again.');
-    } catch {
-      setError('Something went wrong. Please try again.');
+      setError(codeMessage(problem));
     }
     setSubmitting(false);
   };
@@ -53,10 +56,11 @@ export default function ResetCodeScreen() {
     setCode('');
     setError('');
     try {
-      await requestPasswordReset(identifier);
-    } catch {
+      const sent = await requestPasswordReset(identifier);
+      setChallengeId(sent.challengeId);
+    } catch (problem) {
       clearWait();
-      setError('Could not send a new code. Please try again.');
+      setError(messageOf(problem));
     }
   };
 
@@ -84,7 +88,7 @@ export default function ResetCodeScreen() {
         </View>
       }>
       <StepIntro title={isPhone ? 'Check your phone' : 'Check email'} highlight={identifier}>
-        We’ve sent a {CODE_LENGTH}-digit code to your {isPhone ? 'phone' : 'email'}
+        If you have an account, we’ve sent a {CODE_LENGTH}-digit code to your {isPhone ? 'phone' : 'email'}
       </StepIntro>
 
       <View style={styles.fields}>

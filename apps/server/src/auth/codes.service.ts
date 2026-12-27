@@ -7,21 +7,38 @@ import { v7 as newId } from 'uuid';
 import { ApiError } from '../common/api-error.js';
 import { transaction } from '../database/transaction.js';
 import { Mailer } from '../mail/mailer.js';
-import type { Device } from './login.schema.js';
-import { SessionsService } from './sessions.service.js';
 
 // The rules from the PRD (FR-2).
-const CODE_LENGTH = 4;
 const VALID_SECONDS = 10 * 60;
 const RESEND_SECONDS = 30;
 const MAX_WRONG_TRIES = 5;
 const MAX_SENDS_PER_HOUR = 5;
+
+/** What a code is for. */
+export type Purpose = 'SIGNUP_EMAIL' | 'PASSWORD_RESET';
+
+/** A reset code opens an existing account, so it is longer: 6 digits are 100 times harder to guess than 4. */
+const kinds: Record<Purpose, { length: number; subject: string; text: (code: string) => string }> = {
+  SIGNUP_EMAIL: {
+    length: 4,
+    subject: 'Your Shopsmart code',
+    text: (code) => `Your code is ${code}. It works for ${VALID_SECONDS / 60} minutes. Never share it with anyone.`,
+  },
+  PASSWORD_RESET: {
+    length: 6,
+    subject: 'Choose a new Shopsmart password',
+    text: (code) =>
+      `Your code to choose a new password is ${code}. It works for ${VALID_SECONDS / 60} minutes. ` +
+      'Never share it with anyone. If you did not ask for this, you can ignore this email.',
+  },
+};
 
 export const CODE_SECRET = Symbol('CODE_SECRET');
 
 type Challenge = {
   id: string;
   user_id: string;
+  purpose: Purpose;
   destination: string;
   code_hash: string;
   attempts: number;
@@ -32,7 +49,7 @@ type Challenge = {
 };
 
 /** A code that is saved but not emailed yet. */
-export type NewCode = { challengeId: string; email: string; code: string };
+export type NewCode = { challengeId: string; email: string; purpose: Purpose; code: string };
 
 /** Makes, sends and checks the codes that prove an email belongs to someone. */
 @Injectable()
@@ -41,44 +58,45 @@ export class CodesService {
     @Inject(Pool) private readonly pool: Pool,
     @Inject(CODE_SECRET) private readonly secret: string,
     private readonly mailer: Mailer,
-    private readonly sessions: SessionsService,
   ) {}
 
   /**
-   * Prepares a code for a new sign-up and stops the earlier ones from working. Run it in the same transaction
-   * that saved the user: that also makes a second request for the same user wait for its turn.
+   * Prepares a code and stops the earlier ones from working. Run it in the same transaction
+   * that saved or locked the user: that also makes a second request for the same user wait for its turn.
    */
-  async create(db: PoolClient, userId: string, email: string): Promise<NewCode> {
-    await this.checkHourlyLimit(db, userId);
+  async create(db: PoolClient, userId: string, email: string, purpose: Purpose): Promise<NewCode> {
+    await this.checkHourlyLimit(db, userId, purpose);
     await db.query(
       `UPDATE verification_challenges SET consumed_at = now()
-       WHERE user_id = $1 AND purpose = 'SIGNUP_EMAIL' AND consumed_at IS NULL`,
-      [userId],
+       WHERE user_id = $1 AND purpose = $2 AND consumed_at IS NULL`,
+      [userId, purpose],
     );
     const challengeId = newId();
-    const code = makeCode();
+    const code = makeCode(purpose);
     await db.query(
       `INSERT INTO verification_challenges (id, user_id, purpose, channel, destination, code_hash, expires_at)
-       VALUES ($1, $2, 'SIGNUP_EMAIL', 'EMAIL', $3, $4, now() + make_interval(secs => $5))`,
-      [challengeId, userId, email, this.scramble(challengeId, code), VALID_SECONDS],
+       VALUES ($1, $2, $3, 'EMAIL', $4, $5, now() + make_interval(secs => $6))`,
+      [challengeId, userId, purpose, email, this.scramble(challengeId, code), VALID_SECONDS],
     );
-    return { challengeId, email, code };
+    return { challengeId, email, purpose, code };
   }
 
   /** Emails the code. Do this after the transaction, so nobody gets a code that was not saved. */
-  async send({ challengeId, email, code }: NewCode) {
-    await this.mailer.send({
-      to: email,
-      subject: 'Your Shopsmart code',
-      text: `Your code is ${code}. It works for ${VALID_SECONDS / 60} minutes. Never share it with anyone.`,
-    });
+  async send({ challengeId, email, purpose, code }: NewCode) {
+    const { subject, text } = kinds[purpose];
+    await this.mailer.send({ to: email, subject, text: text(code) });
+    return this.describe(challengeId, email, purpose);
+  }
+
+  /** What the app needs to know for its code screen. */
+  describe(challengeId: string, email: string, purpose: Purpose) {
     return {
       challengeId,
       channel: 'EMAIL',
       maskedDestination: maskEmail(email),
       expiresInSec: VALID_SECONDS,
       resendAfterSec: RESEND_SECONDS,
-      codeLength: CODE_LENGTH,
+      codeLength: kinds[purpose].length,
     };
   }
 
@@ -92,9 +110,9 @@ export class CodesService {
           retryAfterSec: challenge.wait,
         });
       }
-      await this.checkHourlyLimit(db, challenge.user_id);
+      await this.checkHourlyLimit(db, challenge.user_id, challenge.purpose);
 
-      const code = makeCode();
+      const code = makeCode(challenge.purpose);
       await db.query(
         `UPDATE verification_challenges
          SET code_hash = $2, attempts = 0, send_count = send_count + 1, last_sent_at = now(),
@@ -102,13 +120,24 @@ export class CodesService {
          WHERE id = $1`,
         [challengeId, this.scramble(challengeId, code), VALID_SECONDS],
       );
-      return { challengeId, email: challenge.destination, code };
+      return { challengeId, email: challenge.destination, purpose: challenge.purpose, code };
     });
     return this.send(newCode);
   }
 
-  /** Checks a code. When it is right, the account becomes active and the person is logged in. */
-  async verify(challengeId: string, code: string, device?: Device) {
+  /** Makes all codes of this person stop working. */
+  async cancelAll(db: PoolClient, userId: string) {
+    await db.query('UPDATE verification_challenges SET consumed_at = now() WHERE user_id = $1 AND consumed_at IS NULL', [
+      userId,
+    ]);
+  }
+
+  /** Checks a code. When it is right, it is used up and `whenRight` runs in the same transaction. */
+  async check<T>(
+    challengeId: string,
+    code: string,
+    whenRight: (db: PoolClient, challenge: { userId: string; purpose: Purpose }) => Promise<T>,
+  ): Promise<T> {
     const result = await transaction(this.pool, async (db) => {
       const challenge = await this.lock(db, challengeId);
       if (challenge.consumed) throw consumed();
@@ -120,29 +149,16 @@ export class CodesService {
       if (!this.matches(challenge, code)) {
         await db.query('UPDATE verification_challenges SET attempts = attempts + 1 WHERE id = $1', [challengeId]);
         // Returned, not thrown: an error here would undo the counting.
-        return { attemptsRemaining: MAX_WRONG_TRIES - challenge.attempts - 1 };
+        return { right: false as const, attemptsRemaining: MAX_WRONG_TRIES - challenge.attempts - 1 };
       }
 
       await db.query('UPDATE verification_challenges SET consumed_at = now() WHERE id = $1', [challengeId]);
-      const { rows } = await db.query<{ id: string; fullName: string; email: string }>(
-        `UPDATE users SET status = 'ACTIVE', email_verified_at = now(), updated_at = now()
-         WHERE id = $1 AND status = 'PENDING_VERIFICATION'
-         RETURNING id, full_name AS "fullName", email`,
-        [challenge.user_id],
-      );
-      if (!rows[0]) throw consumed();
-      return {
-        session: {
-          ...(await this.sessions.create(db, rows[0].id, device)),
-          user: { ...rows[0], phone: null, isNewUser: true },
-        },
-      };
+      const value = await whenRight(db, { userId: challenge.user_id, purpose: challenge.purpose });
+      return { right: true as const, value };
     });
 
-    if (result.session) return result.session;
-    throw new ApiError(422, 'OTP_INVALID', 'The code you entered is incorrect.', {
-      attemptsRemaining: result.attemptsRemaining,
-    });
+    if (result.right) return result.value;
+    throw new ApiError(422, 'OTP_INVALID', WRONG_CODE, { attemptsRemaining: result.attemptsRemaining });
   }
 
   /**
@@ -155,25 +171,26 @@ export class CodesService {
       [challengeId],
     );
     const { rows } = await db.query<Challenge>(
-      `SELECT id, user_id, destination, code_hash, attempts,
+      `SELECT id, user_id, purpose, destination, code_hash, attempts,
               consumed_at IS NOT NULL AS consumed,
               expires_at <= now() AS expired,
               ceil(extract(epoch FROM last_sent_at + make_interval(secs => $2) - now()))::int AS wait
        FROM verification_challenges WHERE id = $1`,
       [challengeId, RESEND_SECONDS],
     );
-    if (!rows[0]) throw new ApiError(404, 'NOT_FOUND', 'This code was not found. Please sign up again.');
+    // The same answer as for a wrong code: "forgot password" gives an unknown email an id that does not exist.
+    if (!rows[0]) throw new ApiError(422, 'OTP_INVALID', WRONG_CODE);
     return rows[0];
   }
 
   /** Stops someone from filling a stranger's inbox, and from getting endless new tries. */
-  private async checkHourlyLimit(db: PoolClient, userId: string) {
+  private async checkHourlyLimit(db: PoolClient, userId: string, purpose: Purpose) {
     const { rows } = await db.query<{ sent: number; wait: number }>(
       `SELECT coalesce(sum(send_count), 0)::int AS sent,
               coalesce(ceil(extract(epoch FROM max(last_sent_at) + interval '1 hour' - now())), 0)::int AS wait
        FROM verification_challenges
-       WHERE user_id = $1 AND purpose = 'SIGNUP_EMAIL' AND last_sent_at > now() - interval '1 hour'`,
-      [userId],
+       WHERE user_id = $1 AND purpose = $2 AND last_sent_at > now() - interval '1 hour'`,
+      [userId, purpose],
     );
     if (rows[0].sent >= MAX_SENDS_PER_HOUR) {
       throw new ApiError(429, 'RATE_LIMITED', 'Too many codes were sent. Please try again in an hour.', {
@@ -191,11 +208,16 @@ export class CodesService {
   }
 }
 
-const consumed = () =>
-  new ApiError(410, 'CHALLENGE_CONSUMED', 'This code was already used or replaced. Please log in or sign up again.');
+const WRONG_CODE = 'That code is not correct. Please check it, or ask for a new one.';
 
-/** "0000" to "9999", impossible to predict. */
-const makeCode = () => String(randomInt(10 ** CODE_LENGTH)).padStart(CODE_LENGTH, '0');
+export const consumed = () =>
+  new ApiError(410, 'CHALLENGE_CONSUMED', 'This code was already used or replaced. Please go back and start again.');
+
+/** "0000" to "9999", or with 6 digits. Impossible to predict. */
+function makeCode(purpose: Purpose) {
+  const { length } = kinds[purpose];
+  return String(randomInt(10 ** length)).padStart(length, '0');
+}
 
 /** kyle@email.com -> ky**@email.com */
 function maskEmail(email: string) {

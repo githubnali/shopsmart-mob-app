@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HeaderIcons } from '@/components/HeaderIcons';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { IconButton } from '@/components/ui/IconButton';
-import type { Product } from '@/features/catalog/catalogData';
+import type { Product } from '@/features/catalog/catalog';
 import { applyFilters, countFilters, noFilters } from '@/features/catalog/filters';
 import { FiltersScreen } from '@/features/catalog/FiltersScreen';
 import { ProductListCard } from '@/features/catalog/ProductCard';

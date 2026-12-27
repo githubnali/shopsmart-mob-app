@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MenuSheet } from '@/components/MenuSheet';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { IconButton } from '@/components/ui/IconButton';
-import { trending } from '@/features/home/homeData';
+import { useCatalog } from '@/features/catalog/catalog';
 import { TrendingCard } from '@/features/home/TrendingCard';
 import { colors, spacing } from '@/theme/tokens';
 
@@ -15,6 +15,7 @@ const COLUMN_GAP = 19;
 /** All trending items in two columns (screen HOME-02). */
 export default function TrendingScreen() {
   const insets = useSafeAreaInsets();
+  const { getTrending } = useCatalog();
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
@@ -30,12 +31,12 @@ export default function TrendingScreen() {
         }
       />
       <FlatList
-        data={trending}
+        data={getTrending()}
         keyExtractor={(item) => item.id}
         numColumns={2}
         renderItem={({ item }) => (
           <View style={styles.cell}>
-            <TrendingCard item={item} />
+            <TrendingCard product={item} />
           </View>
         )}
         contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + spacing.lg }]}

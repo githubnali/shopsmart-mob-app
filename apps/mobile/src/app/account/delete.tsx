@@ -11,18 +11,16 @@ import { Button } from '@/components/ui/Button';
 import { PromptLink } from '@/components/ui/PromptLink';
 import { RadioMark } from '@/components/ui/RadioCard';
 import { TextField } from '@/components/ui/TextField';
-import { deleteAccount } from '@/features/account/accountApi';
+import { deleteAccount, leaveReasons } from '@/features/account/accountApi';
 import { leaveApp } from '@/features/auth/enterApp';
 import { isOngoing, useOrders } from '@/features/orders/orders';
 import { colors, fonts, radius, spacing, typography } from '@/theme/tokens';
 
 const facts = [
-  'Your name, email, phone numbers, addresses and saved cards are erased within 30 days.',
+  'Your name, email, phone numbers, addresses and saved cards are erased.',
   'Your cart, wishlist, messages and coupons are lost.',
   'We keep records of past orders for as long as the law requires.',
 ];
-
-const reasons = ['I no longer use Shopsmart', 'I have another account', 'I am worried about my privacy', 'Another reason'];
 
 /**
  * Delete account, opened from Account. No design: made in the same style.
@@ -44,14 +42,11 @@ export default function DeleteAccountScreen() {
     setDeleting(true);
     setError('');
     try {
-      const { ok } = await deleteAccount(password, reason || undefined);
-      if (ok) {
-        setAsking(false);
-        leaveApp();
-        showToast({ title: 'Account deleted', message: 'Your details will be erased within 30 days.' });
-        return;
-      }
-      setError('Incorrect password. Please try again.');
+      await deleteAccount(password, reason || undefined);
+      setAsking(false);
+      leaveApp();
+      showToast({ title: 'Account deleted', message: 'We have erased your details.' });
+      return;
     } catch (problem) {
       setError(messageOf(problem));
     }
@@ -96,16 +91,16 @@ export default function DeleteAccountScreen() {
       )}
 
       <Text style={styles.question}>Why are you leaving? (optional)</Text>
-      {reasons.map((option) => (
+      {leaveReasons.map(({ code, label }) => (
         <Pressable
-          key={option}
+          key={code}
           accessibilityRole="radio"
-          aria-checked={option === reason}
+          aria-checked={code === reason}
           // Tapping the picked one again clears it, because an answer is optional.
-          onPress={() => setReason(option === reason ? '' : option)}
+          onPress={() => setReason(code === reason ? '' : code)}
           style={styles.option}>
-          <Text style={styles.optionText}>{option}</Text>
-          <RadioMark selected={option === reason} />
+          <Text style={styles.optionText}>{label}</Text>
+          <RadioMark selected={code === reason} />
         </Pressable>
       ))}
 

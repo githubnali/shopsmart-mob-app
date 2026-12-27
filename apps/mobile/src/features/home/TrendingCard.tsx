@@ -2,26 +2,33 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 
-import type { TrendingItem } from '@/features/home/homeData';
+import type { Product } from '@/features/catalog/catalog';
 import { fonts, radius, typography } from '@/theme/tokens';
+import { money } from '@/utils/money';
 
 /** Square photo with three lines of text. Set the width with `style`; the photo follows it. */
-export function TrendingCard({ item, style }: { item: TrendingItem; style?: StyleProp<ViewStyle> }) {
+export function TrendingCard({ product, style }: { product: Product; style?: StyleProp<ViewStyle> }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${item.title}, ${item.discount}% off from ${item.seller}`}
-      onPress={() => router.push({ pathname: '/product/[id]', params: { id: item.productId } })}
+      accessibilityLabel={`${product.title}, ${money(product.price)}, ${product.discount}% off from ${product.brand}`}
+      onPress={() => router.push({ pathname: '/product/[id]', params: { id: product.id } })}
       style={({ pressed }) => [style, pressed && styles.pressed]}>
-      <Image source={item.image} style={styles.image} />
+      <Image source={product.image} style={styles.image} />
       <Text style={styles.text} numberOfLines={1}>
-        {item.title}
+        {product.title}
       </Text>
       <Text style={styles.text} numberOfLines={1}>
-        <Text style={styles.bold}>@{item.discount}%</Text> Off from
+        {product.discount > 0 ? (
+          <>
+            <Text style={styles.bold}>@{product.discount}%</Text> Off from
+          </>
+        ) : (
+          `${money(product.price)} from`
+        )}
       </Text>
       <Text style={styles.text} numberOfLines={1}>
-        {item.seller}
+        {product.brand}
       </Text>
     </Pressable>
   );

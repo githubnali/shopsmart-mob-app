@@ -5,13 +5,14 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { categoryGroups } from '@/features/catalog/catalogData';
+import { useCatalog } from '@/features/catalog/catalog';
 import { colors, fonts, radius, spacing, typography } from '@/theme/tokens';
 
 /** All categories. Tapping a group opens it and closes the others (screen CAT-01). */
 export default function CategoriesScreen() {
   const insets = useSafeAreaInsets();
-  const [openGroup, setOpenGroup] = useState<string | null>('Men'); // open in the design
+  const { menu } = useCatalog();
+  const [openGroup, setOpenGroup] = useState<string | null>('mens'); // open in the design
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
@@ -19,14 +20,14 @@ export default function CategoriesScreen() {
       <ScrollView
         contentContainerStyle={{ paddingTop: 16, paddingBottom: insets.bottom + spacing.lg }}
         showsVerticalScrollIndicator={false}>
-        {categoryGroups.map((group) => {
-          const open = group.name === openGroup;
+        {menu.map((group) => {
+          const open = group.tag === openGroup;
           return (
-            <View key={group.name} style={styles.group}>
+            <View key={group.tag} style={styles.group}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityState={{ expanded: open }}
-                onPress={() => setOpenGroup(open ? null : group.name)}
+                onPress={() => setOpenGroup(open ? null : group.tag)}
                 style={[styles.groupRow, open && styles.groupRowOpen]}>
                 <Text style={styles.groupName}>{group.name}</Text>
                 <Image

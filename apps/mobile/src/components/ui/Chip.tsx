@@ -2,20 +2,21 @@ import { Pressable, StyleSheet, Text, type ViewStyle } from 'react-native';
 
 import { colors, radius, typography } from '@/theme/tokens';
 
-/** `count` is shown in grey after the title. `multi` means several can be picked together. */
-type ChipProps = { title: string; selected: boolean; onPress: () => void; style?: ViewStyle; count?: number; multi?: boolean };
+/** `count` is shown in grey after the title. `multi` means several can be picked together. `soldOut` cannot be picked. */
+type ChipProps = { title: string; selected: boolean; onPress: () => void; style?: ViewStyle; count?: number; multi?: boolean; soldOut?: boolean };
 
 /** A small rounded choice, e.g. a size or what a card is used for. */
-export function Chip({ title, selected, onPress, style, count, multi }: ChipProps) {
+export function Chip({ title, selected, onPress, style, count, multi, soldOut }: ChipProps) {
   return (
     <Pressable
       accessibilityRole={multi ? 'checkbox' : 'radio'}
-      accessibilityLabel={count === undefined ? title : `${title}, ${count}`}
+      accessibilityLabel={soldOut ? `${title}, sold out` : count === undefined ? title : `${title}, ${count}`}
       aria-checked={selected}
       hitSlop={6}
+      disabled={soldOut}
       onPress={onPress}
-      style={[styles.chip, selected && styles.selected, style]}>
-      <Text style={typography.body}>
+      style={[styles.chip, selected && styles.selected, soldOut && styles.soldOut, style]}>
+      <Text style={[typography.body, soldOut && styles.soldOutText]}>
         {title}
         {count !== undefined && <Text style={styles.count}> ({count})</Text>}
       </Text>
@@ -34,5 +35,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   count: { color: colors.textMuted },
+  soldOut: { backgroundColor: colors.surface },
+  soldOutText: { color: colors.textMuted, textDecorationLine: 'line-through' },
   selected: { borderColor: colors.primary, backgroundColor: colors.selectedBg },
 });

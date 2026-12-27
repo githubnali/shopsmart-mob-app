@@ -27,7 +27,7 @@ You can start developing by editing the files inside the **src/app** directory. 
 
 ## The server
 
-Signing up and logging in need the server in `apps/server`. Start it first with `npm run dev` in that folder.
+The products, signing up and logging in need the server in `apps/server`. Start it first with `npm run dev` in that folder.
 
 The app looks for it at `http://localhost:4100/v1`, which works for the preview on this computer. A real phone needs
 this computer's address on your Wi-Fi instead:

@@ -1,4 +1,5 @@
-import { getProduct, type Product } from '@/features/catalog/catalogData';
+import { type Product, useCatalog } from '@/features/catalog/catalog';
+import { money } from '@/utils/money';
 import { createStore } from '@/utils/store';
 
 /**
@@ -45,7 +46,7 @@ function getOffers(itemTotal: number, hasOrdered: boolean): Offer[] {
       firstOrderOnly && hasOrdered
         ? 'Only for your first order'
         : itemTotal < minimum
-          ? `Add $${minimum - itemTotal} more to use this offer`
+          ? `Add ${money(minimum - itemTotal)} more to use this offer`
           : undefined,
   }));
 }
@@ -57,8 +58,8 @@ const store = createStore<CartState>(
   {
     // These two add up to the bill shown in the design.
     items: [
-      { productId: 'p21', size: 'M', quantity: 2 },
-      { productId: 'p22', size: 'S', quantity: 1 },
+      { productId: 'fashion-style-plain-t-shirt', size: 'M', quantity: 2 },
+      { productId: 'skeleton-print-t-shirt', size: 'S', quantity: 1 },
     ],
     hasOrdered: false,
     coupon: 'best',
@@ -72,13 +73,15 @@ const setItems = (items: CartItem[]) => store.set({ ...store.get(), items });
 
 /** The cart's items and bill. */
 export function useCart() {
+  const { getProduct } = useCatalog();
   const { items, hasOrdered, coupon: choice } = store.useValue();
   const lines = items.flatMap((item): CartLine[] => {
     const product = getProduct(item.productId);
     return product ? [{ ...item, id: idOf(item.productId, item.size), product }] : [];
   });
 
-  const itemTotal = lines.reduce((sum, line) => sum + line.product.price * line.quantity, 0);
+  // Rounded to whole cents, because adding decimals leaves tiny errors.
+  const itemTotal = Math.round(lines.reduce((sum, line) => sum + line.product.price * line.quantity, 0) * 100) / 100;
   const offers = getOffers(itemTotal, hasOrdered);
   const usable = offers.filter((offer) => !offer.reason).sort((a, b) => b.saves - a.saves);
   // A chosen coupon that no longer fits the cart is replaced by the best one that does.

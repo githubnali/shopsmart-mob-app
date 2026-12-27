@@ -9,7 +9,7 @@ import { showToast } from '@/components/Toast';
 import { Button } from '@/components/ui/Button';
 import { StarPicker } from '@/components/ui/Stars';
 import { TextArea } from '@/components/ui/TextArea';
-import { getProduct } from '@/features/catalog/catalogData';
+import { useCatalog } from '@/features/catalog/catalog';
 import { ItemCard } from '@/features/orders/ItemCard';
 import { useOrders } from '@/features/orders/orders';
 import { saveReview, useOwnReview } from '@/features/reviews/reviews';
@@ -18,6 +18,7 @@ import { spacing, typography } from '@/theme/tokens';
 /** Review a product that was delivered. No design: made in the same style. */
 export default function WriteReviewScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { getProduct } = useCatalog();
   const product = getProduct(id);
   const order = useOrders().find((item) => item.productId === id && item.status === 'DELIVERED');
   const before = useOwnReview(id);

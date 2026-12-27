@@ -6,7 +6,7 @@ import { FormScreen } from '@/components/FormScreen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Button } from '@/components/ui/Button';
 import { Stars } from '@/components/ui/Stars';
-import { getProduct, type Product } from '@/features/catalog/catalogData';
+import { type Product, useCatalog } from '@/features/catalog/catalog';
 import { useOrders } from '@/features/orders/orders';
 import { useOwnReview, useRating, useReviews } from '@/features/reviews/reviews';
 import { colors, fonts, spacing, typography } from '@/theme/tokens';
@@ -15,6 +15,7 @@ import { formatDate } from '@/utils/date';
 /** What buyers think of a product. No design: made in the same style. */
 export default function ReviewsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { getProduct } = useCatalog();
   const product = getProduct(id);
 
   if (!product) {

@@ -9,6 +9,7 @@ import { TextField } from '@/components/ui/TextField';
 import { resetPassword } from '@/features/auth/authApi';
 import { BackHeader } from '@/features/auth/BackHeader';
 import { getResetToken, setResetToken } from '@/features/auth/passwordReset';
+import { endLogin } from '@/features/auth/session';
 import { StepIntro } from '@/features/auth/StepIntro';
 import { checkPassword } from '@/features/auth/validation';
 
@@ -35,15 +36,13 @@ export default function ResetPasswordScreen() {
     setSubmitting(true);
     setError('');
     try {
-      const { ok } = await resetPassword(resetToken, password);
-      if (ok) {
-        setResetToken(undefined);
-        // Clears the reset steps, so "back" from the success screen goes to Login.
-        router.dismissTo('/login');
-        router.push('/password-changed');
-        return;
-      }
-      setError('This reset has expired. Please go back and ask for a new code.');
+      await resetPassword(resetToken, password);
+      setResetToken(undefined);
+      // Clears the reset steps, so "back" from the success screen goes to Login.
+      router.dismissTo('/login');
+      router.push('/password-changed');
+      endLogin(); // for someone who came here from Delete account, while logged in
+      return;
     } catch (problem) {
       setError(messageOf(problem));
     }

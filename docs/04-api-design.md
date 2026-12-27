@@ -121,10 +121,10 @@ Errors: `409 EMAIL_TAKEN` (when the existing account is unverified, the server r
 // forgot
 { "identifier": "kyle@email.com" }      // always 202, so attackers cannot tell which accounts exist
 // 202
-{ "challengeId": "…", "channel": "EMAIL", "maskedDestination": "ky**@email.com", "codeLength": 4 }
+{ "challengeId": "…", "channel": "EMAIL", "maskedDestination": "ky**@email.com", "codeLength": 6 }
 // reset
-{ "resetToken": "prt_…", "newPassword": "N3w!pass", "confirmPassword": "N3w!pass" }
-// 204  (all other sessions revoked)
+{ "resetToken": "prt_…", "newPassword": "N3w!pass" }
+// 204  (all sessions revoked, and an email says that the password was changed) | 410 RESET_EXPIRED
 ```
 
 #### `POST /auth/token/refresh`
@@ -138,7 +138,7 @@ Errors: `409 EMAIL_TAKEN` (when the existing account is unverified, the server r
 | PATCH | `/me` | ACC-01 | Update `fullName`, `avatarKey`. An email or phone change returns `202 {challengeId}`, and the change is applied after OTP verification. |
 | POST | `/me/avatar/upload-url` | PRF-01 | Pre-signed upload URL for the avatar |
 | POST | `/me/password` | (change password) | `{currentPassword, newPassword}` |
-| DELETE | `/me` | Delete account | `{reason?, password? \| reauthToken}` → `202` (deleted within 30 days) |
+| DELETE | `/me` | Delete account | `{password, reason?}` → `204`, erased at once. Later also `reauthToken` for people without a password, and orders kept without personal details. |
 | GET | `/me/recovery-phones` | ACC-04 | List |
 | POST | `/me/recovery-phones` | ACC-02 | `{name, phone}` → `201 {id, challengeId}` |
 | PATCH | `/me/recovery-phones/{id}` | ACC-04 ✏ | `{name?, phone?}` (a phone change triggers a new challenge) |
@@ -204,6 +204,13 @@ Address object:
 The section list is server-driven, so new section types can be added without an app release. The app skips unknown types.
 
 ### 3.6 Catalogue
+
+> **Decided 2026-12-27:** Shopsmart sells its own stock, so there are no merchants. Ignore `merchant` and `merchantId` below.
+>
+> **Built so far:** `GET /categories` (groups with their categories) and `GET /products`. Both need no login. `/products`
+> sends everything that is for sale in one answer, and the app filters, sorts and searches it itself. Paging, filters
+> on the server, facets and the page of one product come when there are too many products for that. Photos are under
+> `/v1/photos/`; the answer has only the path (`/photos/shirt-1.jpg`), which the app adds to the server's address.
 
 | Method | Path | Auth | Screen |
 |---|---|---|---|

@@ -59,7 +59,7 @@ const sampleOrders: Order[] = [
   {
     id: 'o1',
     number: '4574574574',
-    productId: 'p22',
+    productId: 'skeleton-print-t-shirt',
     size: 'M',
     quantity: 3,
     status: 'READY',
@@ -70,7 +70,7 @@ const sampleOrders: Order[] = [
   {
     id: 'o2',
     number: '4574574321',
-    productId: 'p22',
+    productId: 'skeleton-print-t-shirt',
     size: 'S',
     quantity: 1,
     status: 'DELIVERED',
@@ -82,7 +82,7 @@ const sampleOrders: Order[] = [
   {
     id: 'o3',
     number: '4574573988',
-    productId: 'p21',
+    productId: 'fashion-style-plain-t-shirt',
     size: 'L',
     quantity: 3,
     status: 'DELIVERED',
@@ -93,7 +93,7 @@ const sampleOrders: Order[] = [
   {
     id: 'o4',
     number: '4574571260',
-    productId: 'p16',
+    productId: 'groove-x53',
     quantity: 1,
     status: 'DELIVERED',
     times: deliveredOn(-20),
@@ -103,7 +103,7 @@ const sampleOrders: Order[] = [
   {
     id: 'o5',
     number: '4574572045',
-    productId: 'p8',
+    productId: 'oversized-black-jacket',
     size: 'M',
     quantity: 1,
     status: 'DELIVERED',

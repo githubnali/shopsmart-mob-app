@@ -1,5 +1,5 @@
 /**
- * TEST STAND-IN for the server. Nothing is sent or saved outside this app's memory.
+ * TEST STAND-IN for the server, except deleteAccount, which is real. Nothing else is sent or saved.
  * When the backend exists, replace the bodies with real calls and keep the names:
  *   saveName            -> PATCH /v1/me
  *   requestCode         -> PATCH /v1/me (email or phone), or POST/PATCH /v1/me/recovery-phones
@@ -8,9 +8,8 @@
  *   renameRecoveryPhone -> PATCH /v1/me/recovery-phones/{id}
  *   deleteRecoveryPhone -> DELETE /v1/me/recovery-phones/{id}
  *   saveNotification    -> PUT /v1/me/notification-preferences
- *   deleteAccount       -> DELETE /v1/me, and delete the saved login tokens
  */
-import { ApiProblem } from '@/api/client';
+import { call, forgetTokens } from '@/api/client';
 import type { Contact, RecoveryDraft } from '@/features/account/pendingChange';
 import { getUser, type NotificationCategory, updateUser } from '@/features/auth/session';
 
@@ -71,9 +70,15 @@ export async function saveNotification(category: NotificationCategory, on: boole
   updateUser({ notifications: { ...getUser().notifications, [category]: on } });
 }
 
-/** Deletes the account if the password is right. The server erases personal details within 30 days. */
-export async function deleteAccount(_password: string, _reason?: string): Promise<{ ok: boolean }> {
-  await wait(500);
-  // Accounts are real now, so do not pretend that one is gone.
-  throw new ApiProblem('NOT_BUILT', 'This is not connected to the server yet, so your account was not deleted.');
+export const leaveReasons = [
+  { code: 'NOT_USING', label: 'I no longer use Shopsmart' },
+  { code: 'OTHER_ACCOUNT', label: 'I have another account' },
+  { code: 'PRIVACY', label: 'I am worried about my privacy' },
+  { code: 'OTHER', label: 'Another reason' },
+];
+
+/** Really deletes the account on the server, if the password is right. */
+export async function deleteAccount(password: string, reason?: string): Promise<void> {
+  await call('DELETE', '/me', { password, reason });
+  await forgetTokens();
 }

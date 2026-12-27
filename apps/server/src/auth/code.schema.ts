@@ -6,7 +6,7 @@ const challengeId = z.uuid('Please sign up again');
 
 export const verifySchema = z.object({
   challengeId,
-  code: z.string('Enter the 4-digit code').regex(/^\d{4}$/, 'Enter the 4-digit code'),
+  code: z.string('Enter the code from the email').regex(/^(\d{4}|\d{6})$/, 'Enter the code from the email'),
   device: deviceSchema,
 });
 export type Verify = z.infer<typeof verifySchema>;

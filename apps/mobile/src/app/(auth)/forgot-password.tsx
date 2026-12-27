@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { messageOf } from '@/api/client';
 import { FormScreen } from '@/components/FormScreen';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
@@ -24,10 +25,10 @@ export default function ForgotPasswordScreen() {
     setSubmitting(true);
     setError('');
     try {
-      await requestPasswordReset(identifier.trim());
-      router.push({ pathname: '/reset-code', params: { identifier: identifier.trim() } });
-    } catch {
-      setError('Something went wrong. Please try again.');
+      const { challengeId } = await requestPasswordReset(identifier.trim());
+      router.push({ pathname: '/reset-code', params: { identifier: identifier.trim(), challengeId } });
+    } catch (problem) {
+      setError(messageOf(problem));
     }
     setSubmitting(false);
   };

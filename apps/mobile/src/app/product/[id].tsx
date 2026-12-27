@@ -11,15 +11,16 @@ import { hideToast, showToast } from '@/components/Toast';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { addToCart, useCart } from '@/features/cart/cart';
-import { getProduct, getSizes, type Product } from '@/features/catalog/catalogData';
-import { merchantLogos } from '@/features/catalog/merchantLogos';
+import { getSizes, type Product, useCatalog } from '@/features/catalog/catalog';
 import { useRating } from '@/features/reviews/reviews';
 import { toggleWishlist, useWishlist } from '@/features/wishlist/wishlist';
 import { colors, fonts, radius, spacing, typography } from '@/theme/tokens';
+import { money } from '@/utils/money';
 
 /** Product details (screen PDP-01). */
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { getProduct } = useCatalog();
   const product = getProduct(id);
 
   if (!product) {
@@ -60,7 +61,7 @@ function ProductDetails({ product }: { product: Product }) {
 
   const share = async () => {
     try {
-      await Share.share({ message: `${product.title}, $${product.price} on Shopsmart` });
+      await Share.share({ message: `${product.title}, ${money(product.price)} on Shopsmart` });
     } catch {
       showToast({ title: 'Sharing is not available here', tone: 'error' });
     }
@@ -87,19 +88,19 @@ function ProductDetails({ product }: { product: Product }) {
             />
           </Pressable>
           <Button
-            title={inCart ? 'Go to cart' : 'Add to cart'}
+            title={inCart ? 'Go to cart' : product.inStock ? 'Add to cart' : 'Sold out'}
+            disabled={!inCart && !product.inStock}
             onPress={inCart ? openCart : add}
             style={styles.add}
           />
         </View>
       }>
-      <View style={styles.merchant}>
-        {merchantLogos[product.merchant] && <Image source={merchantLogos[product.merchant]} style={styles.icon} />}
-        <Text style={styles.merchantText}>You are shopping from {product.merchant}</Text>
+      <View style={styles.brand}>
+        <Text style={styles.brandText}>You are shopping from {product.brand}</Text>
       </View>
 
       <View style={styles.photos}>
-        <Gallery photos={product.gallery ?? [product.image]} title={product.title} />
+        <Gallery photos={product.photos} title={product.title} />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Share"
@@ -129,7 +130,7 @@ function ProductDetails({ product }: { product: Product }) {
         )}
         <Text style={typography.h1}>{product.title}</Text>
         <Text style={styles.description}>{product.description}</Text>
-        <Text style={styles.price}>${product.price}</Text>
+        <Text style={styles.price}>{money(product.price)}</Text>
 
         {needsSize && (
           <>
@@ -139,17 +140,18 @@ function ProductDetails({ product }: { product: Product }) {
             <View style={styles.sizes}>
               {[...sizes.main, ...(showMore ? sizes.more : [])].map((item) => (
                 <Chip
-                  key={item}
-                  title={item}
-                  selected={item === size}
+                  key={item.name}
+                  title={item.name}
+                  soldOut={!item.inStock}
+                  selected={item.name === size}
                   onPress={() => {
-                    setSize(item);
+                    setSize(item.name);
                     setSizeMissing(false);
                   }}
                   style={styles.size}
                 />
               ))}
-              {!showMore && (
+              {!showMore && sizes.more.length > 0 && (
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => setShowMore(true)}
@@ -203,8 +205,8 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   icon: { width: 24, height: 24 },
 
-  merchant: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, marginTop: 15 },
-  merchantText: { ...typography.body, color: colors.primary },
+  brand: { alignItems: 'center', marginTop: 15 },
+  brandText: { ...typography.body, color: colors.primary },
 
   photos: { marginTop: 11, marginHorizontal: -spacing.screen },
   gallery: { aspectRatio: 375 / 326, backgroundColor: colors.surface },

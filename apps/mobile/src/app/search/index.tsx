@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showToast } from '@/components/Toast';
 import { IconButton } from '@/components/ui/IconButton';
+import { useCatalog } from '@/features/catalog/catalog';
 import { CategoryRow } from '@/features/home/CategoryRow';
 import { AccessSheet } from '@/features/search/AccessSheet';
 import {
@@ -28,7 +29,8 @@ export default function SearchScreen() {
   const [permission] = useCameraPermissions();
   const recent = useRecentSearches();
 
-  const suggestions = getSuggestions(text);
+  const catalog = useCatalog();
+  const suggestions = getSuggestions(catalog, text);
   const rows: RecentSearch[] = suggestions.length > 0 ? suggestions.map((label) => ({ label })) : recent;
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/home'));
@@ -142,7 +144,7 @@ export default function SearchScreen() {
                   onPress={() => repeat(item)}
                   style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
                   <Image
-                    source={item.photo ? { uri: item.photo } : searchProducts(item.label)[0]?.image}
+                    source={item.photo ? { uri: item.photo } : searchProducts(catalog, item.label)[0]?.image}
                     style={styles.photo}
                   />
                   <Text style={styles.rowText} numberOfLines={1}>

@@ -5,9 +5,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HeaderIcons } from '@/components/HeaderIcons';
 import { Logo } from '@/components/ui/Logo';
 import { useUser } from '@/features/auth/session';
+import { useCatalog } from '@/features/catalog/catalog';
 import { BrandCard } from '@/features/home/BrandCard';
 import { CategoryRow } from '@/features/home/CategoryRow';
-import { brands, trendingPreview } from '@/features/home/homeData';
+import { homeBrands } from '@/features/home/homeData';
 import { PromoBanner } from '@/features/home/PromoBanner';
 import { Section } from '@/features/home/Section';
 import { TrendingCard } from '@/features/home/TrendingCard';
@@ -17,6 +18,7 @@ import { colors, spacing, typography } from '@/theme/tokens';
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const firstName = useUser().fullName.split(/\s+/)[0];
+  const { getProducts, getTrending } = useCatalog();
   const openTrending = () => router.push('/trending');
 
   return (
@@ -40,8 +42,8 @@ export default function HomeScreen() {
         <PromoBanner onPress={openTrending} />
 
         <Section title="Trending now" subtitle="See what’s trending" gap={12} onSeeMore={openTrending}>
-          {trendingPreview.map((item) => (
-            <TrendingCard key={item.id} item={item} style={styles.trendingCard} />
+          {getTrending().slice(0, 5).map((product) => (
+            <TrendingCard key={product.id} product={product} style={styles.trendingCard} />
           ))}
         </Section>
 
@@ -50,8 +52,8 @@ export default function HomeScreen() {
           subtitle="Brands you may like"
           gap={spacing.lg}
           onSeeMore={() => router.push('/brands')}>
-          {brands.map((brand) => (
-            <BrandCard key={brand.id} brand={brand} />
+          {homeBrands.map(({ tag, background }) => (
+            <BrandCard key={tag} tag={tag} products={getProducts(tag)} background={background} />
           ))}
         </Section>
       </ScrollView>

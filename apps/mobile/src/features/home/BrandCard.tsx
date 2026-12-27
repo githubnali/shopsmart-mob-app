@@ -1,22 +1,33 @@
-import { Image } from 'expo-image';
+import { Image, type ImageProps } from 'expo-image';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
-import type { Brand } from '@/features/home/homeData';
+import type { Product } from '@/features/catalog/catalog';
 import { colors, fonts, radius, spacing } from '@/theme/tokens';
 
-/** Coloured card with a brand's discount and name. */
-export function BrandCard({ brand }: { brand: Brand }) {
+type BrandCardProps = { tag: string; products: Product[]; background: ImageProps['source'] };
+
+/** Coloured card with a brand's name and its best discount. Hidden when the brand has nothing for sale. */
+export function BrandCard({ tag, products, background }: BrandCardProps) {
+  if (products.length === 0) return null;
+  const name = products[0].brand;
+  const discount = Math.max(...products.map((product) => product.discount));
+
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${brand.discount}% off, ${brand.name}`}
-      onPress={() => router.push({ pathname: '/listing/[tag]', params: { tag: brand.id } })}
+      accessibilityLabel={discount ? `${name}, up to ${discount}% off` : name}
+      onPress={() => router.push({ pathname: '/listing/[tag]', params: { tag } })}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
-      <Image source={brand.background} style={StyleSheet.absoluteFill} />
-      <Text style={styles.discount}>{brand.discount}% OFF</Text>
+      <Image source={background} style={StyleSheet.absoluteFill} />
+      {discount > 0 && (
+        <>
+          <Text style={styles.name}>Up to</Text>
+          <Text style={styles.discount}>{discount}% OFF</Text>
+        </>
+      )}
       <Text style={styles.name} numberOfLines={1}>
-        {brand.name}
+        {name}
       </Text>
     </Pressable>
   );

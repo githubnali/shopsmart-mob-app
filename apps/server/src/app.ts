@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+
 import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD, NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -8,13 +10,17 @@ import { AuthService } from './auth/auth.service.js';
 import { CODE_SECRET, CodesService } from './auth/codes.service.js';
 import { LoginGuard } from './auth/login.guard.js';
 import { LoginService } from './auth/login.service.js';
+import { PasswordService } from './auth/password.service.js';
 import { SessionsService } from './auth/sessions.service.js';
+import { CatalogController } from './catalog/catalog.controller.js';
+import { CatalogService, PHOTOS_PATH } from './catalog/catalog.service.js';
 import { ErrorsFilter } from './common/errors.filter.js';
 import type { Config } from './config.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthController } from './health/health.controller.js';
 import { Mailer, TerminalMailer } from './mail/mailer.js';
 import { SmtpMailer } from './mail/smtp-mailer.js';
+import { AccountService } from './me/account.service.js';
 import { MeController } from './me/me.controller.js';
 
 /** The list of everything the server is made of. Each new feature is added here. */
@@ -24,12 +30,15 @@ class AppModule {
     return {
       module: AppModule,
       imports: [DatabaseModule.connect(config.databaseUrl)],
-      controllers: [HealthController, AuthController, MeController],
+      controllers: [HealthController, AuthController, MeController, CatalogController],
       providers: [
         AuthService,
         CodesService,
         LoginService,
         SessionsService,
+        PasswordService,
+        AccountService,
+        CatalogService,
         { provide: AccessTokens, useValue: new AccessTokens(config.accessTokenKey) },
         { provide: APP_GUARD, useClass: LoginGuard }, // every address needs a login, unless it is @Public()
         { provide: CODE_SECRET, useValue: config.codeSecret },
@@ -53,6 +62,7 @@ export async function createApp(config: Config, testMailer?: Mailer) {
   app.disable('x-powered-by'); // no need to tell strangers what the server is built with
   app.enableCors({ origin: config.webOrigins, maxAge: 600 });
   app.setGlobalPrefix('v1');
+  app.useStaticAssets(join(import.meta.dirname, '../photos'), { prefix: `/v1${PHOTOS_PATH}`, index: false, maxAge: '1d' });
   app.useGlobalFilters(new ErrorsFilter());
   app.enableShutdownHooks();
   return app;

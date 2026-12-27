@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
-import { getProduct } from '@/features/catalog/catalogData';
+import { useCatalog } from '@/features/catalog/catalog';
 import { type Order, orderSteps } from '@/features/orders/orders';
 import { StepMark } from '@/features/orders/StepMark';
 import { colors, fonts, radius, typography } from '@/theme/tokens';
@@ -15,7 +15,7 @@ export function OrderCard({ order }: { order: Order }) {
 }
 
 function DeliveryCard({ order }: { order: Order }) {
-  const product = getProduct(order.productId);
+  const product = useCatalog().getProduct(order.productId);
   const cancelled = order.status === 'CANCELLED';
   const step = order.status === 'CANCELLED' ? undefined : orderSteps[order.status];
 
@@ -92,7 +92,7 @@ function RequestCard({ order }: { order: Order }) {
 
 /** Photo, name and date of a product being sent back. */
 export function RequestItem({ order }: { order: Order }) {
-  const product = getProduct(order.productId);
+  const product = useCatalog().getProduct(order.productId);
   if (!order.request) return null;
 
   return (
