@@ -6,3 +6,6 @@ dist/
 
 # The test database's own files
 .local-db/
+
+# Product photos added on the shop page
+uploads/

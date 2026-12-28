@@ -1,9 +1,14 @@
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD, NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 
+import { AdminController } from './admin/admin.controller.js';
+import { AdminOrdersService } from './admin/admin-orders.service.js';
+import { AdminProductsService } from './admin/admin-products.service.js';
+import { Photos, SAMPLE_PHOTOS, UPLOADS_FOLDER } from './admin/photos.js';
 import { AddressesController } from './addresses/addresses.controller.js';
 import { AddressesService } from './addresses/addresses.service.js';
 import { AccessTokens } from './auth/access-tokens.js';
@@ -46,6 +51,7 @@ class AppModule {
         CartController,
         AddressesController,
         OrdersController,
+        AdminController,
       ],
       providers: [
         AuthService,
@@ -60,15 +66,29 @@ class AppModule {
         OrdersService,
         ReturnsService,
         EmailSender,
+        AdminOrdersService,
+        AdminProductsService,
+        Photos,
         { provide: AccessTokens, useValue: new AccessTokens(config.accessTokenKey) },
         { provide: APP_GUARD, useClass: LoginGuard }, // every address needs a login, unless it is @Public()
         { provide: CODE_SECRET, useValue: config.codeSecret },
         { provide: Mailer, useValue: mailer },
+        { provide: UPLOADS_FOLDER, useValue: config.uploadsFolder },
         { provide: SHOP_EMAIL, useValue: config.shopEmail },
       ],
     };
   }
 }
+
+/** Only our own files may run on the shop page, and no other website may show it inside its own page. */
+const PAGE_HEADERS = {
+  'Content-Security-Policy':
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; " +
+    "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'Cache-Control': 'no-cache',
+  'Referrer-Policy': 'no-referrer',
+  'X-Content-Type-Options': 'nosniff',
+};
 
 /** Builds the server without starting it, so the tests use exactly the same one. */
 export async function createApp(config: Config, testMailer?: Mailer) {
@@ -84,7 +104,15 @@ export async function createApp(config: Config, testMailer?: Mailer) {
   app.disable('x-powered-by'); // no need to tell strangers what the server is built with
   app.enableCors({ origin: config.webOrigins, maxAge: 600 });
   app.setGlobalPrefix('v1');
-  app.useStaticAssets(join(import.meta.dirname, '../photos'), { prefix: `/v1${PHOTOS_PATH}`, index: false, maxAge: '1d' });
+  mkdirSync(config.uploadsFolder, { recursive: true });
+  for (const folder of [SAMPLE_PHOTOS, config.uploadsFolder]) {
+    app.useStaticAssets(folder, { prefix: `/v1${PHOTOS_PATH}`, index: false, maxAge: '1d' });
+  }
+  // The shop page itself holds no secrets: everything it shows comes from /v1/admin, which needs a staff login.
+  app.useStaticAssets(join(import.meta.dirname, '../admin'), {
+    prefix: '/admin',
+    setHeaders: (response) => response.setHeaders(new Map(Object.entries(PAGE_HEADERS))),
+  });
   app.useGlobalFilters(new ErrorsFilter());
   app.enableShutdownHooks();
   return app;

@@ -1,6 +1,8 @@
 import { Pool } from 'pg';
 
+import { addHistory } from '../admin/history.js';
 import { dollars } from '../cart/bill.js';
+import { ApiError } from '../common/api-error.js';
 import { loadEnvFile, readConfig } from '../config.js';
 import { transaction } from '../database/transaction.js';
 import { queueEmails } from './email-queue.js';
@@ -8,7 +10,7 @@ import { forgetAddresses, summarise } from './orders.service.js';
 import { moveRequest, openRequests, rejectRequest } from './returns-shop.js';
 
 /**
- * For the people in the shop, until there is an admin page:
+ * The steps of an order, for the shop page (src/admin) and for this command, which does the same without a browser:
  *   npm run orders                              shows the orders that are not delivered yet
  *   npm run orders -- SS-2612-4574574 ready     the parcel is packed (then: out, delivered)
  *   npm run orders -- SR-2612-4574574 pickup    the same for an exchange or return, see returns-shop.ts
@@ -22,22 +24,23 @@ const steps = {
 type Step = keyof typeof steps;
 
 /** Steps go one by one, because the customer sees each of them. */
-export const moveOrder = (pool: Pool, number: string, step: string) =>
+export const moveOrder = (pool: Pool, number: string, step: string, staffId?: string) =>
   transaction(pool, async (db) => {
-    if (!Object.hasOwn(steps, step)) throw new Error(`Unknown step "${step}". Use ready, out or delivered.`);
+    if (!Object.hasOwn(steps, step)) throw new ApiError(422, 'UNKNOWN_STEP', `Unknown step "${step}". Use ready, out or delivered.`);
     const { column, after, event, text } = steps[step as Step];
     const { rows } = await db.query<{ id: string; done: boolean; possible: boolean }>(
       `SELECT id, ${column} IS NOT NULL AS done, ${after} IS NOT NULL AS possible FROM orders WHERE number = $1 FOR UPDATE`,
       [number],
     );
     const order = rows[0];
-    if (!order) throw new Error(`There is no order ${number}.`);
-    if (order.done) throw new Error(`${number} is already ${text}.`);
-    if (!order.possible) throw new Error(`${number} is not that far yet. The steps are: ready, out, delivered.`);
+    if (!order) throw new ApiError(404, 'ORDER_NOT_FOUND', `There is no order ${number}.`);
+    if (order.done) throw new ApiError(409, 'STEP_NOT_POSSIBLE', `${number} is already ${text}.`);
+    if (!order.possible) throw new ApiError(409, 'STEP_NOT_POSSIBLE', `${number} is not that far yet. The steps are: ready, out, delivered.`);
     const left = await db.query('SELECT 1 FROM order_items WHERE order_id = $1 AND cancelled_at IS NULL', [order.id]);
-    if (!left.rowCount) throw new Error(`${number} was cancelled.`);
+    if (!left.rowCount) throw new ApiError(409, 'STEP_NOT_POSSIBLE', `${number} was cancelled.`);
     await db.query(`UPDATE orders SET ${column} = now() WHERE id = $1`, [order.id]);
     await queueEmails(db, order.id, event); // the server sends it, as soon as it is running
+    await addHistory(db, staffId, number, text);
     await forgetAddresses(db);
     return `${number} is now ${text}. The server emails the customer.`;
   });

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Shopsmart shop</title>
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="js/main.js"></script>
+  </head>
+  <body>
+    <header id="menu" hidden>
+      <strong class="logo">Shop<span>smart</span></strong>
+      <nav aria-label="Main">
+        <a href="#orders">Orders <span class="count" id="count-orders" hidden></span></a>
+        <a href="#returns">Returns <span class="count" id="count-requests" hidden></span></a>
+        <a href="#products">Products</a>
+        <a href="#history">History</a>
+      </nav>
+      <button id="log-out" class="quiet" type="button">Log out</button>
+    </header>
+    <main id="page"></main>
+    <p id="message" role="status" hidden></p>
+    <noscript>This page needs JavaScript.</noscript>
+  </body>
+</html>

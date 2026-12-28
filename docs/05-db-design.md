@@ -872,6 +872,9 @@ CREATE TABLE reason_codes (                    -- cancel / return / exchange rea
 
 ### 3.10 Notifications, outbox, admin and audit
 
+> **Built so far** (`migrations/0013_staff.sql`): instead of `admin_users`, `users.is_staff` says who may use the shop page,
+> and `shop_history` is the simple form of `audit_logs`: who, what, and the change in words.
+
 ```sql
 CREATE TABLE notifications (                   -- in-app inbox + send log; partition by month at scale
   id            uuid PRIMARY KEY,

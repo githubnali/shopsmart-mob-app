@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 
 import type { Smtp } from './mail/smtp-mailer.js';
 
@@ -15,6 +16,8 @@ export type Config = {
   smtp?: Smtp;
   /** Where the shop wants to hear about new and cancelled orders. */
   shopEmail: string;
+  /** Where the photos from the shop page are kept. */
+  uploadsFolder: string;
   /** Websites that may call this server from a browser. Phones do not need this. */
   webOrigins: string[];
   /** True on the real server, where test stand-ins are not allowed. */
@@ -53,6 +56,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     accessTokenKey,
     smtp,
     shopEmail,
+    uploadsFolder: env.UPLOADS_FOLDER || join(import.meta.dirname, '../uploads'),
     webOrigins,
     production,
   };

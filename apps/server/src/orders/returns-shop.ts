@@ -1,12 +1,14 @@
 import type { Pool, PoolClient } from 'pg';
 
+import { addHistory } from '../admin/history.js';
 import { dollars } from '../cart/bill.js';
+import { ApiError } from '../common/api-error.js';
 import { transaction } from '../database/transaction.js';
 import { type OrderEvent, queueEmails } from './email-queue.js';
 import { forgetAddresses, refundOf } from './orders.service.js';
 import { releaseNewSize } from './returns.service.js';
 
-/** The steps of an exchange or return, for the people in the shop. The command itself is in shop.ts. */
+/** The steps of an exchange or return, for the shop page (src/admin) and for the command in shop.ts. */
 type Type = 'RETURN' | 'EXCHANGE';
 type Step = { column: string; after: string; event: OrderEvent; text: string; only?: Type; putBack?: Type };
 
@@ -37,24 +39,24 @@ async function lockRequest(db: PoolClient, number: string): Promise<Request> {
      FROM return_requests r JOIN order_items i ON i.id = r.item_id WHERE r.number = $1`,
     [number],
   );
-  if (!rows[0]) throw new Error(`There is no request ${number}.`);
-  if (rows[0].stopped) throw new Error(`${number} was stopped, so there is nothing to do.`);
+  if (!rows[0]) throw new ApiError(404, 'REQUEST_NOT_FOUND', `There is no request ${number}.`);
+  if (rows[0].stopped) throw new ApiError(409, 'STEP_NOT_POSSIBLE', `${number} was stopped, so there is nothing to do.`);
   return rows[0];
 }
 
-export const moveRequest = (pool: Pool, number: string, name: string) =>
+export const moveRequest = (pool: Pool, number: string, name: string, staffId?: string) =>
   transaction(pool, async (db) => {
     const request = await lockRequest(db, number);
     const step = Object.hasOwn(steps, name) ? steps[name] : undefined;
     if (!step || (step.only && step.only !== request.type)) {
-      throw new Error(`${number} is ${request.type === 'RETURN' ? 'a return' : 'an exchange'}. Use ${stepsOf(request.type)}, or reject.`);
+      throw new ApiError(422, 'UNKNOWN_STEP', `${number} is ${request.type === 'RETURN' ? 'a return' : 'an exchange'}. Use ${stepsOf(request.type)}, or reject.`);
     }
     const { rows } = await db.query<{ done: boolean; possible: boolean }>(
       `SELECT ${step.column} IS NOT NULL AS done, ${step.after} IS NOT NULL AS possible FROM return_requests WHERE id = $1`,
       [request.id],
     );
-    if (rows[0]?.done) throw new Error(`${number} is already ${step.text}.`);
-    if (!rows[0]?.possible) throw new Error(`${number} is not that far yet. The steps are: ${stepsOf(request.type)}.`);
+    if (rows[0]?.done) throw new ApiError(409, 'STEP_NOT_POSSIBLE', `${number} is already ${step.text}.`);
+    if (!rows[0]?.possible) throw new ApiError(409, 'STEP_NOT_POSSIBLE', `${number} is not that far yet. The steps are: ${stepsOf(request.type)}.`);
 
     await db.query(`UPDATE return_requests SET ${step.column} = now() WHERE id = $1`, [request.id]);
     let stock = '';
@@ -68,23 +70,25 @@ export const moveRequest = (pool: Pool, number: string, name: string) =>
       stock = ' The old one is back in stock.';
     }
     await queueEmails(db, request.orderId, step.event, { requestId: request.id });
+    await addHistory(db, staffId, number, step.text);
     await forgetAddresses(db);
     return `${number} is now ${step.text}.${stock} The server emails the customer.`;
   });
 
 /** The shop says no, for example because the product was worn. The customer gets the reason in an email. */
-export const rejectRequest = (pool: Pool, number: string, reason: string) =>
+export const rejectRequest = (pool: Pool, number: string, reason: string, staffId?: string) =>
   transaction(pool, async (db) => {
     const request = await lockRequest(db, number);
-    if (!reason.trim()) throw new Error(`Say why, for example: npm run orders -- ${number} reject "It was worn"`);
+    if (!reason.trim()) throw new ApiError(422, 'REASON_MISSING', `Say why, for example: npm run orders -- ${number} reject "It was worn"`);
     const { rowCount } = await db.query(
       `UPDATE return_requests SET rejected_at = now(), reject_reason = $2
        WHERE id = $1 AND finished_at IS NULL AND sent_at IS NULL`,
       [request.id, reason.trim()],
     );
-    if (!rowCount) throw new Error(`${number} is too far to reject.`);
+    if (!rowCount) throw new ApiError(409, 'STEP_NOT_POSSIBLE', `${number} is too far to reject.`);
     await releaseNewSize(db, request.id);
     await queueEmails(db, request.orderId, 'REJECTED', { requestId: request.id });
+    await addHistory(db, staffId, number, `rejected: ${reason.trim()}`);
     await forgetAddresses(db);
     return `${number} is rejected. The server emails the customer the reason.`;
   });

@@ -12,6 +12,7 @@ You need Node.js 22.14 or newer, and PostgreSQL installed on this computer.
 | `npm run db:migrate` | Adds new tables from `migrations/`. `npm run dev` does this too. |
 | `npm run db:samples` | Puts the made-up products in the shop. Run it once. Later runs leave your changes alone. |
 | `npm run orders` | Shows the orders that still have to be delivered. See "Handling orders" below. |
+| `npm run staff` | Shows or changes who may use the shop page. See "The shop page" below. |
 | `npm run db:open` | Opens the test database to look inside. Type `\q` to leave. |
 | `npm run db:start` / `npm run db:stop` | Starts or stops only the test database. Its data stays. |
 
@@ -28,22 +29,26 @@ Without an email account, the codes are only written in the terminal. To send th
 2. Try them with `npm run mail:test -- your@address.com`.
 3. Stop `npm run dev` with Ctrl+C and start it again.
 
-## Changing a product
+## The shop page
 
-There is no page for this yet. Run `npm run db:open` and type, for example:
+http://localhost:4100/admin is for the people who work in the shop: orders, exchanges and returns, products and stock,
+and a history of who changed what. It uses the same accounts as the app.
 
-```sql
--- A new price, in cents
-UPDATE products SET price_minor = 1999 WHERE slug = 'skeleton-print-t-shirt';
--- How many we have of one size
-UPDATE product_variants SET stock_qty = 0 WHERE sku = 'SKELETON-PRINT-T-SHIRT-M';
--- Take something out of the shop
-UPDATE products SET status = 'ARCHIVED' WHERE slug = 'groove-x53';
-```
+1. Sign up in the app, including the emailed code.
+2. Give that account access: `npm run staff -- add you@email.com`
+3. Open the page and log in.
+
+`npm run staff` shows who has access, and `npm run staff -- remove you@email.com` takes it away at once.
+
+- Everyone with access can do everything on the page, and sees names, phone numbers and addresses. Give it only to people who need it.
+- Closing the tab logs you out.
+- A product cannot be deleted, because old orders need it. Choose "Out of the shop" instead.
+- New photos are kept in `uploads/`, which Git ignores. Make a copy of that folder when you copy the database.
+  On a hosting service, set `UPLOADS_FOLDER` to a disk that stays: many free plans empty their disk at every restart.
 
 ## Handling orders
 
-There is no page for this yet. `npm run orders` shows what to pack, where it goes and how much cash to collect.
+The shop page does this with buttons. The command below does the same: `npm run orders` shows what to pack, where it goes and how much cash to collect.
 Then tell the customer how far it is, one step at a time:
 
 ```
@@ -92,6 +97,7 @@ order, a cancelled product, and an exchange or return that is asked for or stopp
 - `src/addresses/` is where people want their orders: up to 10 each, with one selected.
 - `src/orders/` is what people bought: placing an order, cancelling it, exchanges and returns (`returns.service.ts`), the command for the shop (`shop.ts`),
   and the emails about it (`letters.ts` is the text).
+- `src/admin/` is the server side of the shop page, and `admin/` is the page itself: plain HTML, CSS and JavaScript.
 - `src/mail/` sends emails, or writes them in the terminal when there is no email account.
 - `src/health/` is the health check, `src/database/` the connection, and `src/common/` is shared by all features.
 - `scripts/db.mjs` creates and starts the test database.

@@ -1,3 +1,7 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import type { INestApplication } from '@nestjs/common';
 import { Client } from 'pg';
 
@@ -28,11 +32,13 @@ export async function startTestServer(name: string) {
   url.searchParams.set('options', `-c search_path=${schema},public`);
   const mailer = new TestMailer();
   let app: INestApplication | undefined;
+  const uploadsFolder = await mkdtemp(join(tmpdir(), 'shopsmart-uploads-'));
 
   const stop = async () => {
     await app?.close();
     await db.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
     await db.end();
+    await rm(uploadsFolder, { recursive: true, force: true });
   };
 
   await db.connect();
@@ -40,7 +46,7 @@ export async function startTestServer(name: string) {
     await db.query(`CREATE SCHEMA ${schema}`);
     await db.query(`SET search_path = ${schema}, public`);
     await migrate(url.href);
-    app = await createApp({ ...config, databaseUrl: url.href, shopEmail: 'shop@email.com' }, mailer);
+    app = await createApp({ ...config, databaseUrl: url.href, shopEmail: 'shop@email.com', uploadsFolder }, mailer);
     await app.listen(0, '127.0.0.1');
   } catch (error) {
     await stop();

@@ -541,6 +541,23 @@ Push payload (FCM `data`):
 
 ## 4. Admin API (`/admin/v1`), summary
 
+> **Built so far** (`apps/server/src/admin`), under `/v1/admin`. It needs a normal login of an account marked as staff
+> with `npm run staff`; others get `403 NOT_STAFF`. There are no separate roles or 2FA yet. Every write goes to `shop_history`.
+>
+> | Endpoint | What it does |
+> |---|---|
+> | `GET /todo` | How many orders and requests are waiting |
+> | `GET /orders`, `GET /requests` `?show=todo\|finished&search&page` | 50 at a time, with `more` |
+> | `POST /orders/{number}/step` `{step: ready\|out\|delivered}` | One step further. `409 STEP_NOT_POSSIBLE` when it is not its turn |
+> | `POST /requests/{number}/step` `{step: pickup\|received\|refunded\|sent\|delivered}` | The same for an exchange or return |
+> | `POST /requests/{number}/reject` `{reason}` | Says no |
+> | `GET /products` | All products with stock, and the brands and categories to choose from |
+> | `POST /products`, `PUT /products/{id}` | The whole product. `409 PRODUCT_CHANGED`, `STOCK_CHANGED` or `SIZE_WAS_ORDERED` |
+> | `POST /photos` (the JPEG itself, at most 3 MB) | Gives the `name` to use in a product |
+> | `GET /history` | The last 200 changes |
+>
+> The table below is the full plan.
+
 All admin routes need an admin JWT with roles. Every write goes to the audit log.
 
 | Area | Endpoints |
