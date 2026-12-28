@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react';
 
+import { fromServerPhone } from '@/utils/phone';
 import { resetStores } from '@/utils/store';
 
 /**
- * The person who is logged in. The name and email come from the server.
- * TEST STAND-IN: the phone numbers and notification choices are only kept until the app reloads.
+ * The person who is logged in. The details come from the server.
+ * TEST STAND-IN: the notification choices are only kept until the app reloads.
  */
 export type RecoveryPhone = { id: string; name: string; phone: string };
 
@@ -26,10 +27,10 @@ export type User = {
   notifications: Record<NotificationCategory, boolean>;
 };
 
-const createUser = (fullName: string, email: string, phone = ''): User => ({
-  fullName: fullName.trim(),
-  email: email.trim(),
-  phone,
+const createUser = (): User => ({
+  fullName: '',
+  email: '',
+  phone: '',
   recoveryPhones: [],
   notifications: {
     ACCOUNT_ALERTS: true,
@@ -42,9 +43,16 @@ const createUser = (fullName: string, email: string, phone = ''): User => ({
 });
 
 /** What the server knows about a person. */
-export type ServerUser = { fullName: string; email: string; phone: string | null };
+export type ServerUser = { fullName: string; email: string; phone: string | null; recoveryPhones: RecoveryPhone[] };
 
-let user = createUser('', '');
+const fromServer = ({ fullName, email, phone, recoveryPhones }: ServerUser) => ({
+  fullName,
+  email,
+  phone: phone ? fromServerPhone(phone) : '',
+  recoveryPhones: recoveryPhones.map((item) => ({ ...item, phone: fromServerPhone(item.phone) })),
+});
+
+let user = createUser();
 let loggedIn = false;
 let loginNumber = 0;
 const listeners = new Set<() => void>();
@@ -55,6 +63,9 @@ export function updateUser(changes: Partial<User>) {
   user = { ...user, ...changes };
   tellScreens();
 }
+
+/** Shows what the server saved. */
+export const setProfile = (profile: ServerUser) => updateUser(fromServer(profile));
 
 const tellScreens = () => listeners.forEach((listener) => listener());
 
@@ -67,10 +78,10 @@ export const getLoginNumber = () => loginNumber;
  * Opens the app for this person, with nothing left over from the previous one.
  * A new person starts empty. Others see the sample messages, cards and wishlist, until those come from the server too.
  */
-export function startLogin({ fullName, email, phone }: ServerUser, isNew: boolean) {
+export function startLogin(profile: ServerUser, isNew: boolean) {
   loginNumber++;
   resetStores(isNew ? 'empty' : 'sample');
-  user = createUser(fullName, email, phone?.replace(/^\+91/, ''));
+  user = { ...createUser(), ...fromServer(profile) };
   loggedIn = true;
   tellScreens();
 }

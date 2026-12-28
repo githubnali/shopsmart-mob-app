@@ -8,6 +8,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { MenuSheet } from '@/components/MenuSheet';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { IconButton } from '@/components/ui/IconButton';
+import { refreshProfile } from '@/features/account/accountApi';
 import { signOut } from '@/features/auth/authApi';
 import { leaveApp } from '@/features/auth/enterApp';
 import { useUser } from '@/features/auth/session';
@@ -39,6 +40,7 @@ export default function ProfileScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      void refreshProfile();
       void addressStore.load();
       void orderStore.load();
     }, []),

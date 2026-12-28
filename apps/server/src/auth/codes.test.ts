@@ -37,7 +37,7 @@ test('the right code makes the account active, once', async () => {
   const { status, body } = await verify(id, code);
   assert.equal(status, 200);
   assert.equal(body.user.email, 'right@email.com');
-  assert.deepEqual(Object.keys(body.user).sort(), ['email', 'fullName', 'id', 'isNewUser', 'phone']);
+  assert.deepEqual(Object.keys(body.user).sort(), ['email', 'fullName', 'id', 'isNewUser', 'phone', 'recoveryPhones']);
   const user = await statusOf('right@email.com');
   assert.equal(user.status, 'ACTIVE');
   assert.ok(user.email_verified_at);

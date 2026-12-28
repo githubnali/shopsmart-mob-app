@@ -1,28 +1,81 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject } from '@nestjs/common';
-import { Pool } from 'pg';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
 
-import { type Login, notLoggedIn } from '../auth/access-tokens.js';
+import type { Login } from '../auth/access-tokens.js';
 import { CurrentLogin } from '../auth/login.guard.js';
 import { Validate } from '../common/validate.pipe.js';
 import { AccountService, type DeleteAccount, deleteSchema } from './account.service.js';
+import {
+  type Confirm,
+  confirmSchema,
+  emailSchema,
+  nameSchema,
+  type NewEmail,
+  phoneSchema,
+  type RecoveryDetails,
+  recoveryIdSchema,
+  recoveryNameSchema,
+  recoverySchema,
+} from './profile.schema.js';
+import { ProfileService } from './profile.service.js';
 
-/** The addresses under /v1/me: for the person who is logged in. */
+/**
+ * The addresses under /v1/me: for the person who is logged in.
+ * The id always comes from the token, never from the request, so nobody can reach someone else's details.
+ */
 @Controller('me')
 export class MeController {
   constructor(
-    @Inject(Pool) private readonly pool: Pool,
     private readonly account: AccountService,
+    private readonly profile: ProfileService,
   ) {}
 
   @Get()
-  async me(@CurrentLogin() { userId }: Login) {
-    // The id comes from the token, never from the request, so nobody can ask for someone else's details.
-    const { rows } = await this.pool.query(
-      `SELECT id, full_name AS "fullName", email, NULL AS phone FROM users WHERE id = $1 AND status = 'ACTIVE'`,
-      [userId],
-    );
-    if (!rows[0]) throw notLoggedIn(); // blocked or deleted after logging in
-    return rows[0];
+  me(@CurrentLogin() { userId }: Login) {
+    return this.profile.read(userId);
+  }
+
+  @Patch()
+  rename(@CurrentLogin() { userId }: Login, @Body(new Validate(nameSchema)) { fullName }: { fullName: string }) {
+    return this.profile.rename(userId, fullName);
+  }
+
+  /** These three send a code. Nothing changes until it is entered, see "confirm". */
+  @Post('email')
+  @HttpCode(202)
+  askEmail(@CurrentLogin() { userId }: Login, @Body(new Validate(emailSchema)) details: NewEmail) {
+    return this.profile.askEmail(userId, details);
+  }
+
+  @Post('phone')
+  @HttpCode(202)
+  askPhone(@CurrentLogin() { userId }: Login, @Body(new Validate(phoneSchema)) { phone }: { phone: string }) {
+    return this.profile.askPhone(userId, phone);
+  }
+
+  @Post('recovery-phones')
+  @HttpCode(202)
+  askRecoveryPhone(@CurrentLogin() { userId }: Login, @Body(new Validate(recoverySchema)) details: RecoveryDetails) {
+    return this.profile.askRecoveryPhone(userId, details);
+  }
+
+  @Post('confirm')
+  @HttpCode(200)
+  confirm(@CurrentLogin() { userId }: Login, @Body(new Validate(confirmSchema)) details: Confirm) {
+    return this.profile.confirm(userId, details);
+  }
+
+  @Patch('recovery-phones/:id')
+  renameRecoveryPhone(
+    @CurrentLogin() { userId }: Login,
+    @Param('id', new Validate(recoveryIdSchema)) id: string,
+    @Body(new Validate(recoveryNameSchema)) { name }: { name: string },
+  ) {
+    return this.profile.renameRecoveryPhone(userId, id, name);
+  }
+
+  @Delete('recovery-phones/:id')
+  removeRecoveryPhone(@CurrentLogin() { userId }: Login, @Param('id', new Validate(recoveryIdSchema)) id: string) {
+    return this.profile.removeRecoveryPhone(userId, id);
   }
 
   @Delete()

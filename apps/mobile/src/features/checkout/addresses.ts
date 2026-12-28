@@ -1,3 +1,4 @@
+import { fromServerPhone, toServerPhone } from '@/utils/phone';
 import { createServerStore } from '@/utils/serverStore';
 
 /** The saved addresses on the server (/v1/addresses). */
@@ -20,13 +21,10 @@ export type AddressDetails = Omit<Address, 'id' | 'selected'>;
 
 export const MAX_ADDRESSES = 10;
 
-/** The server keeps phone numbers with the country code. */
-const CODE = '+91';
-
 export const addressStore = createServerStore(
   '/addresses',
   ({ items }: { items: Address[] }): Address[] =>
-    items.map((address) => ({ ...address, phone: address.phone.replace(CODE, '') })),
+    items.map((address) => ({ ...address, phone: fromServerPhone(address.phone) })),
 );
 
 const none: Address[] = [];
@@ -37,7 +35,7 @@ export function useAddresses() {
   return { addresses, selected: addresses.find((address) => address.selected) };
 }
 
-const toServer = (details: AddressDetails) => ({ ...details, phone: CODE + details.phone });
+const toServer = (details: AddressDetails) => ({ ...details, phone: toServerPhone(details.phone) });
 
 // These throw an ApiProblem with a message for the person.
 /** Saves an address and selects it for the next order. */

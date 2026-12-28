@@ -32,7 +32,7 @@ test('entering the code logs a new person in', async () => {
   assert.equal(session.user.isNewUser, true);
   const { status, body } = await server.get('/me', session.accessToken);
   assert.equal(status, 200);
-  assert.deepEqual(body, { id: session.user.id, fullName: 'Kyle Garrick', email: 'new@email.com', phone: null });
+  assert.deepEqual(body, { id: session.user.id, fullName: 'Kyle Garrick', email: 'new@email.com', phone: null, recoveryPhones: [] });
 });
 
 test('the right password logs in, whatever the capitals in the email', async () => {

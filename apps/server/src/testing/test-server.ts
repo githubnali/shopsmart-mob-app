@@ -10,6 +10,7 @@ import { loadEnvFile, readConfig } from '../config.js';
 import { migrate } from '../database/migrate.js';
 import { type Mail, Mailer } from '../mail/mailer.js';
 import { EmailSender } from '../orders/email-sender.js';
+import { type Sms, Texter } from '../sms/texter.js';
 
 /** Keeps the emails, so a test can read the code in them. */
 class TestMailer extends Mailer {
@@ -22,6 +23,15 @@ class TestMailer extends Mailer {
   }
 }
 
+/** Keeps the text messages. */
+class TestTexter extends Texter {
+  readonly sent: Sms[] = [];
+
+  async send(sms: Sms) {
+    this.sent.push(sms);
+  }
+}
+
 /** A real server with its own empty tables, removed at the end, so the tests never touch your data. */
 export async function startTestServer(name: string) {
   loadEnvFile();
@@ -31,6 +41,7 @@ export async function startTestServer(name: string) {
   const db = new Client({ connectionString: url.href });
   url.searchParams.set('options', `-c search_path=${schema},public`);
   const mailer = new TestMailer();
+  const texter = new TestTexter();
   let app: INestApplication | undefined;
   const uploadsFolder = await mkdtemp(join(tmpdir(), 'shopsmart-uploads-'));
 
@@ -46,7 +57,7 @@ export async function startTestServer(name: string) {
     await db.query(`CREATE SCHEMA ${schema}`);
     await db.query(`SET search_path = ${schema}, public`);
     await migrate(url.href);
-    app = await createApp({ ...config, databaseUrl: url.href, shopEmail: 'shop@email.com', uploadsFolder }, mailer);
+    app = await createApp({ ...config, databaseUrl: url.href, shopEmail: 'shop@email.com', uploadsFolder }, { mailer, texter });
     await app.listen(0, '127.0.0.1');
   } catch (error) {
     await stop();
@@ -80,12 +91,14 @@ export async function startTestServer(name: string) {
       return { status: response.status, body: await response.json() };
     },
     mailer,
+    texter,
     /** Sends the order emails that are due. The real server does this every few seconds. */
     sendOrderEmails: () => app!.get(EmailSender).sendWaiting(),
     mails: (to: string) => mailer.sent.filter((mail) => mail.to === to),
-    /** The code in the newest email to this address. */
+    /** The code in the newest email to this address, or text message to this number. */
     lastCode(to: string) {
-      const code = /\b(\d{6}|\d{4})\b/.exec(mailer.sent.findLast((mail) => mail.to === to)?.text ?? '')?.[0];
+      const messages: Sms[] = to.startsWith('+') ? texter.sent : mailer.sent;
+      const code = /\b(\d{6}|\d{4})\b/.exec(messages.findLast((message) => message.to === to)?.text ?? '')?.[0];
       if (!code) throw new Error(`No code was sent to ${to}`);
       return code;
     },

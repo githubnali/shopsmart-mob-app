@@ -1,72 +1,49 @@
-/**
- * TEST STAND-IN for the server, except deleteAccount, which is real. Nothing else is sent or saved.
- * When the backend exists, replace the bodies with real calls and keep the names:
- *   saveName            -> PATCH /v1/me
- *   requestCode         -> PATCH /v1/me (email or phone), or POST/PATCH /v1/me/recovery-phones
- *   confirmContact      -> POST /v1/auth/otp/verify
- *   confirmRecoveryPhone -> POST /v1/auth/otp/verify
- *   renameRecoveryPhone -> PATCH /v1/me/recovery-phones/{id}
- *   deleteRecoveryPhone -> DELETE /v1/me/recovery-phones/{id}
- *   saveNotification    -> PUT /v1/me/notification-preferences
- */
 import { call, forgetTokens } from '@/api/client';
 import type { Contact, RecoveryDraft } from '@/features/account/pendingChange';
-import { getUser, type NotificationCategory, updateUser } from '@/features/auth/session';
+import { getLoginNumber, getUser, type NotificationCategory, type ServerUser, setProfile, updateUser } from '@/features/auth/session';
+import { toServerPhone } from '@/utils/phone';
 
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** Changing your own details, on the server. Every answer has the whole profile, so the screens always show what was saved. */
 
 export const MAX_RECOVERY_PHONES = 3;
 
-/** Nothing is really sent: the code is always 0001. */
-async function checkTestCode(code: string) {
-  await wait(800);
-  return { ok: code === '0001' };
+async function change(method: string, path: string, body?: object) {
+  const login = getLoginNumber();
+  const profile = await call<ServerUser>(method, path, body);
+  if (login === getLoginNumber()) setProfile(profile); // not when someone else logged in meanwhile
 }
 
-export async function saveName(fullName: string): Promise<void> {
-  await wait(500);
-  updateUser({ fullName });
+/** Reads the profile again, because it can be changed on another phone. Without internet the old one stays. */
+export const refreshProfile = () => change('GET', '/me').catch(() => {});
+
+export const saveName = (fullName: string) => change('PATCH', '/me', { fullName });
+
+type SentCode = { challengeId: string };
+
+/** Sends a code to a new phone number or email, to prove the person can use it. Gives the id that belongs to the code. */
+export async function requestCode(contact: Contact): Promise<string> {
+  const { challengeId } =
+    contact.channel === 'phone'
+      ? await call<SentCode>('POST', '/me/phone', { phone: toServerPhone(contact.value) })
+      : await call<SentCode>('POST', '/me/email', { email: contact.value, password: contact.password });
+  return challengeId;
 }
 
-/** Sends a code to a phone number or email, to prove the person can use it. */
-export async function requestCode(_contact: Contact): Promise<void> {
-  await wait(500);
+export async function requestRecoveryCode({ id, name, phone }: RecoveryDraft): Promise<string> {
+  return (await call<SentCode>('POST', '/me/recovery-phones', { id, name, phone: toServerPhone(phone) })).challengeId;
 }
 
-/** Checks the code and, if it is right, saves the new phone number or email. */
-export async function confirmContact(contact: Contact, code: string): Promise<{ ok: boolean }> {
-  const { ok } = await checkTestCode(code);
-  if (ok) updateUser({ [contact.channel]: contact.value });
-  return { ok };
-}
-
-/** Checks the code and, if it is right, adds the recovery phone or saves its changes. */
-export async function confirmRecoveryPhone(draft: RecoveryDraft, code: string): Promise<{ ok: boolean }> {
-  const { ok } = await checkTestCode(code);
-  if (ok) {
-    const phones = getUser().recoveryPhones;
-    updateUser({
-      recoveryPhones: draft.id
-        ? phones.map((p) => (p.id === draft.id ? { ...p, name: draft.name, phone: draft.phone } : p))
-        : [...phones, { id: String(Date.now()), name: draft.name, phone: draft.phone }],
-    });
-  }
-  return { ok };
-}
+/** Checks the code and, if it is right, saves what it was for. */
+export const confirmCode = (challengeId: string, code: string) => change('POST', '/me/confirm', { challengeId, code });
 
 /** Changing only the name needs no code. */
-export async function renameRecoveryPhone(id: string, name: string): Promise<void> {
-  await wait(500);
-  updateUser({ recoveryPhones: getUser().recoveryPhones.map((p) => (p.id === id ? { ...p, name } : p)) });
-}
+export const renameRecoveryPhone = (id: string, name: string) => change('PATCH', `/me/recovery-phones/${id}`, { name });
 
-export async function deleteRecoveryPhone(id: string): Promise<void> {
-  await wait(500);
-  updateUser({ recoveryPhones: getUser().recoveryPhones.filter((p) => p.id !== id) });
-}
+export const deleteRecoveryPhone = (id: string) => change('DELETE', `/me/recovery-phones/${id}`);
 
+/** TEST STAND-IN: only remembered until the app reloads. Later: PUT /v1/me/notification-preferences. */
 export async function saveNotification(category: NotificationCategory, on: boolean): Promise<void> {
-  await wait(300);
+  await new Promise((resolve) => setTimeout(resolve, 300));
   updateUser({ notifications: { ...getUser().notifications, [category]: on } });
 }
 

@@ -1,7 +1,8 @@
 import { Redirect, router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { ApiProblem, messageOf } from '@/api/client';
 import { FormScreen } from '@/components/FormScreen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { showToast } from '@/components/Toast';
@@ -9,13 +10,9 @@ import { Button } from '@/components/ui/Button';
 import { CodeInput } from '@/components/ui/CodeInput';
 import { IconButton } from '@/components/ui/IconButton';
 import { PromptLink } from '@/components/ui/PromptLink';
-import { confirmContact, confirmRecoveryPhone, requestCode } from '@/features/account/accountApi';
-import {
-  type Contact,
-  getPendingChange,
-  type PendingChange,
-  setPendingChange,
-} from '@/features/account/pendingChange';
+import { confirmCode, requestCode } from '@/features/account/accountApi';
+import { getPendingChange, type PendingChange, setPendingChange } from '@/features/account/pendingChange';
+import { codeMessage, resendCode } from '@/features/auth/authApi';
 import { useResendWait } from '@/features/auth/useResendWait';
 import { colors, fonts, spacing, typography } from '@/theme/tokens';
 import { formatPhone } from '@/utils/phone';
@@ -25,23 +22,25 @@ const CODE_LENGTH = 4;
 /** Enter the code sent to a new phone or email (screen ACC-03). */
 export default function VerifyChangeScreen() {
   const [change] = useState(getPendingChange);
+  // This screen has it now. Nothing else should keep it, because there can be a password in it.
+  useEffect(() => setPendingChange(undefined), []);
   return change ? <VerifyChange change={change} /> : <Redirect href="/account" />;
 }
 
 function VerifyChange({ change }: { change: PendingChange }) {
-  const contacts: Contact[] =
-    change.type === 'recovery' ? [{ channel: 'phone', value: change.draft.phone }] : change.contacts;
+  const contacts =
+    change.type === 'recovery' ? [{ channel: 'phone' as const, value: change.draft.phone }] : change.contacts;
   const [step, setStep] = useState(0); // a new phone and a new email are confirmed one after the other
+  const [challengeId, setChallengeId] = useState<string | undefined>(change.challengeId); // empty when sending failed
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const { wait, startWait, clearWait } = useResendWait();
+  const { wait, startWait, clearWait } = useResendWait(true);
 
   const contact = contacts[step];
   const isPhone = contact.channel === 'phone';
 
   const finish = () => {
-    setPendingChange(undefined);
     if (change.type === 'account') showToast({ title: 'Account details saved' });
     else {
       showToast({
@@ -52,41 +51,50 @@ function VerifyChange({ change }: { change: PendingChange }) {
     router.dismissTo('/account');
   };
 
+  /** Sends the code for the second one, once the first is saved. */
+  const sendNext = async (next: number) => {
+    setStep(next);
+    setChallengeId(undefined);
+    startWait();
+    try {
+      setChallengeId(await requestCode(contacts[next]));
+    } catch (problem) {
+      clearWait();
+      setError(messageOf(problem));
+    }
+  };
+
   const verify = async () => {
-    if (code.length < CODE_LENGTH || submitting) return;
+    if (code.length < CODE_LENGTH || !challengeId || submitting) return;
     setSubmitting(true);
     setError('');
     try {
-      const { ok } =
-        change.type === 'recovery'
-          ? await confirmRecoveryPhone(change.draft, code)
-          : await confirmContact(contact, code);
+      await confirmCode(challengeId, code);
       setCode('');
-      if (!ok) {
-        setError('That code is not correct. Please try again.');
-      } else if (step + 1 < contacts.length) {
-        setStep(step + 1);
-        clearWait();
-        await requestCode(contacts[step + 1]);
-      } else {
+      if (step + 1 === contacts.length) {
         finish();
         return;
       }
-    } catch {
-      setError('Something went wrong. Please try again.');
+      await sendNext(step + 1);
+    } catch (problem) {
+      setCode('');
+      setError(codeMessage(problem));
     }
     setSubmitting(false);
   };
 
   const resend = async () => {
-    startWait();
     setCode('');
     setError('');
+    if (!challengeId) return sendNext(step);
+    startWait();
     try {
-      await requestCode(contact);
-    } catch {
-      clearWait();
-      setError('Could not send a new code. Please try again.');
+      await resendCode(challengeId);
+    } catch (problem) {
+      const tooSoon = problem instanceof ApiProblem && problem.code === 'OTP_RESEND_TOO_SOON';
+      if (tooSoon) startWait(Number(problem.details.retryAfterSec));
+      else clearWait();
+      setError(messageOf(problem));
     }
   };
 
@@ -99,7 +107,7 @@ function VerifyChange({ change }: { change: PendingChange }) {
     <FormScreen
       header={<ScreenHeader title={isPhone ? 'Verify number' : 'Verify email'} fallback="/account" />}
       footer={
-        <Button title="Verify" onPress={verify} disabled={code.length < CODE_LENGTH} loading={submitting} />
+        <Button title="Verify" onPress={verify} disabled={code.length < CODE_LENGTH || !challengeId} loading={submitting} />
       }>
       <Text style={styles.title} accessibilityRole="header">
         Enter code

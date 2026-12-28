@@ -6,6 +6,7 @@ import { Pool, type PoolClient } from 'pg';
 
 import { ApiError } from '../common/api-error.js';
 import { transaction } from '../database/transaction.js';
+import { readProfile } from '../me/read-profile.js';
 import { CodesService, type NewCode } from './codes.service.js';
 import type { LoginDetails } from './login.schema.js';
 import { SessionsService } from './sessions.service.js';
@@ -58,7 +59,7 @@ export class LoginService {
       return {
         session: {
           ...(await this.sessions.create(db, user.id, device)),
-          user: { id: user.id, fullName: user.full_name, email: user.email, phone: null, isNewUser: false },
+          user: { ...(await readProfile(db, user.id)), isNewUser: false },
         },
       };
     });

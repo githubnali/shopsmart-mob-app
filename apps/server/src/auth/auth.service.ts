@@ -5,6 +5,7 @@ import { v7 as newId } from 'uuid';
 
 import { ApiError } from '../common/api-error.js';
 import { transaction } from '../database/transaction.js';
+import { readProfile } from '../me/read-profile.js';
 import { CodesService, consumed } from './codes.service.js';
 import type { Device } from './login.schema.js';
 import { PasswordService } from './password.service.js';
@@ -52,22 +53,26 @@ export class AuthService {
 
   /** Checks a code. A sign-up code logs the person in, and a reset code lets them choose a new password. */
   verifyCode(challengeId: string, code: string, device?: Device) {
-    return this.codes.check(challengeId, code, async (db, { userId, purpose }) =>
-      purpose === 'PASSWORD_RESET' ? this.passwords.createToken(db, userId) : this.activate(db, userId, device),
+    return this.codes.check(
+      challengeId,
+      code,
+      // No login is needed here, so codes for changing an account are not accepted. Those go to /me/confirm.
+      ({ purpose }) => purpose === 'SIGNUP_EMAIL' || purpose === 'PASSWORD_RESET',
+      async (db, { user_id: userId, purpose }) =>
+        purpose === 'PASSWORD_RESET' ? this.passwords.createToken(db, userId) : this.activate(db, userId, device),
     );
   }
 
   private async activate(db: PoolClient, userId: string, device?: Device) {
-    const { rows } = await db.query<{ id: string; fullName: string; email: string }>(
+    const { rowCount } = await db.query(
       `UPDATE users SET status = 'ACTIVE', email_verified_at = now(), updated_at = now()
-       WHERE id = $1 AND status = 'PENDING_VERIFICATION'
-       RETURNING id, full_name AS "fullName", email`,
+       WHERE id = $1 AND status = 'PENDING_VERIFICATION'`,
       [userId],
     );
-    if (!rows[0]) throw consumed();
+    if (!rowCount) throw consumed();
     return {
       ...(await this.sessions.create(db, userId, device)),
-      user: { ...rows[0], phone: null, isNewUser: true },
+      user: { ...(await readProfile(db, userId)), isNewUser: true },
     };
   }
 }

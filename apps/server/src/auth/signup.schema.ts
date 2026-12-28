@@ -17,18 +17,23 @@ export const passwordRule = z
   .max(128, 'Use at most 128 characters')
   .refine((password) => password.length >= 8 && /[a-z]/i.test(password) && /\d/.test(password), PASSWORD);
 
+/** These two are also used for changing your details. */
+export const fullNameRule = z
+  .string(NAME)
+  .trim()
+  .min(2, NAME)
+  .max(60, NAME)
+  .refine((name) => !hidden.test(name), NAME);
+
+export const emailRule = z
+  .string(EMAIL)
+  .trim()
+  .max(254, EMAIL)
+  .refine((email) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) && !hidden.test(email), EMAIL);
+
 export const signUpSchema = z.object({
-  fullName: z
-    .string(NAME)
-    .trim()
-    .min(2, NAME)
-    .max(60, NAME)
-    .refine((name) => !hidden.test(name), NAME),
-  email: z
-    .string(EMAIL)
-    .trim()
-    .max(254, EMAIL)
-    .refine((email) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) && !hidden.test(email), EMAIL),
+  fullName: fullNameRule,
+  email: emailRule,
   password: passwordRule,
   termsAccepted: z.literal(true, 'Please agree to the user agreement and privacy policy'),
 });

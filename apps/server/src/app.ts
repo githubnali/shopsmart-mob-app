@@ -31,15 +31,17 @@ import { Mailer, TerminalMailer } from './mail/mailer.js';
 import { SmtpMailer } from './mail/smtp-mailer.js';
 import { AccountService } from './me/account.service.js';
 import { MeController } from './me/me.controller.js';
+import { ProfileService } from './me/profile.service.js';
 import { EmailSender, SHOP_EMAIL } from './orders/email-sender.js';
 import { OrdersController } from './orders/orders.controller.js';
 import { OrdersService } from './orders/orders.service.js';
 import { ReturnsService } from './orders/returns.service.js';
+import { NoTexter, TerminalTexter, Texter } from './sms/texter.js';
 
 /** The list of everything the server is made of. Each new feature is added here. */
 @Module({})
 class AppModule {
-  static with(config: Config, mailer: Mailer): DynamicModule {
+  static with(config: Config, mailer: Mailer, texter: Texter): DynamicModule {
     return {
       module: AppModule,
       imports: [DatabaseModule.connect(config.databaseUrl)],
@@ -60,6 +62,7 @@ class AppModule {
         SessionsService,
         PasswordService,
         AccountService,
+        ProfileService,
         CatalogService,
         CartService,
         AddressesService,
@@ -73,6 +76,7 @@ class AppModule {
         { provide: APP_GUARD, useClass: LoginGuard }, // every address needs a login, unless it is @Public()
         { provide: CODE_SECRET, useValue: config.codeSecret },
         { provide: Mailer, useValue: mailer },
+        { provide: Texter, useValue: texter },
         { provide: UPLOADS_FOLDER, useValue: config.uploadsFolder },
         { provide: SHOP_EMAIL, useValue: config.shopEmail },
       ],
@@ -91,13 +95,14 @@ const PAGE_HEADERS = {
 };
 
 /** Builds the server without starting it, so the tests use exactly the same one. */
-export async function createApp(config: Config, testMailer?: Mailer) {
-  const mailer = testMailer ?? (config.smtp ? new SmtpMailer(config.smtp) : undefined);
+export async function createApp(config: Config, test: { mailer?: Mailer; texter?: Texter } = {}) {
+  const texter = test.texter ?? (config.production ? new NoTexter() : new TerminalTexter());
+  const mailer = test.mailer ?? (config.smtp ? new SmtpMailer(config.smtp) : undefined);
   if (config.production && !mailer) {
     // The terminal stand-in writes codes in the log, where anyone who can read the log could use them.
     throw new Error('Fill in the SMTP settings for real emails before running in production.');
   }
-  const app = await NestFactory.create<NestExpressApplication>(AppModule.with(config, mailer ?? new TerminalMailer()), {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule.with(config, mailer ?? new TerminalMailer(), texter), {
     logger: ['error', 'warn', 'log'],
     abortOnError: false,
   });

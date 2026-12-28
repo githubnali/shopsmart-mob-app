@@ -2,14 +2,15 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { messageOf } from '@/api/client';
 import { FormScreen } from '@/components/FormScreen';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { showToast } from '@/components/Toast';
 import { Button } from '@/components/ui/Button';
 import { PhoneField } from '@/components/ui/PhoneField';
 import { TextField } from '@/components/ui/TextField';
-import { renameRecoveryPhone, requestCode } from '@/features/account/accountApi';
-import { setPendingChange } from '@/features/account/pendingChange';
+import { renameRecoveryPhone, requestRecoveryCode } from '@/features/account/accountApi';
+import { type RecoveryDraft, setPendingChange } from '@/features/account/pendingChange';
 import { useUser } from '@/features/auth/session';
 import { checkPhone } from '@/features/auth/validation';
 import { colors, spacing, typography } from '@/theme/tokens';
@@ -48,11 +49,11 @@ export default function RecoveryPhoneScreen() {
         router.dismissTo('/account');
         return;
       }
-      await requestCode({ channel: 'phone', value: phone });
-      setPendingChange({ type: 'recovery', draft: { id: existing?.id, name: cleanName, phone } });
+      const draft: RecoveryDraft = { id: existing?.id, name: cleanName, phone };
+      setPendingChange({ type: 'recovery', draft, challengeId: await requestRecoveryCode(draft) });
       router.push('/account/verify');
-    } catch {
-      setError('Something went wrong. Please try again.');
+    } catch (problem) {
+      setError(messageOf(problem));
     }
     setSubmitting(false);
   };

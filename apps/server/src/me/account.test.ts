@@ -42,6 +42,12 @@ test('deletes the person and everything that belongs to them, but nobody else', 
     [phone.user.id],
   );
 
+  for (const [path, number] of [['/me/phone', '+919876543210'], ['/me/recovery-phones', '+919876500000']]) {
+    const { body } = await server.post(path, { phone: number, name: 'Roach' }, phone.accessToken);
+    const code = server.lastCode(number);
+    assert.equal((await server.post('/me/confirm', { challengeId: body.challengeId, code }, phone.accessToken)).status, 200);
+  }
+
   assert.equal((await remove(phone.accessToken, { password: PASSWORD, reason: 'PRIVACY' })).status, 204);
 
   // Looks in every table, so a table added later is checked too.
@@ -52,7 +58,7 @@ test('deletes the person and everything that belongs to them, but nobody else', 
   for (const { name } of tables) {
     const { rows } = await server.db.query(`SELECT * FROM ${name}`);
     const text = JSON.stringify(rows);
-    for (const secret of [phone.user.id, 'kyle@email.com', '+919876543210', '1 Main Road']) {
+    for (const secret of [phone.user.id, 'kyle@email.com', '+919876543210', '+919876500000', '1 Main Road']) {
       assert.ok(!text.includes(secret), `${name} still knows ${secret}`);
     }
   }

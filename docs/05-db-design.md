@@ -86,6 +86,9 @@ CREATE TYPE coupon_type        AS ENUM ('PERCENT','FLAT','FREE_SHIPPING');
 
 ### 3.1 Identity and account
 
+> **Built so far** (`migrations/0014_profile.sql`): `users.phone` instead of `phone_e164`, `recovery_phones` and `verification_challenges.payload`.
+> A number is only saved after its code, so there are no `verified_at` columns for phones.
+
 ```sql
 CREATE TABLE users (
   id                  uuid PRIMARY KEY,

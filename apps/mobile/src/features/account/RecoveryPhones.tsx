@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { messageOf } from '@/api/client';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { showToast } from '@/components/Toast';
 import { Button } from '@/components/ui/Button';
@@ -25,8 +26,8 @@ export function RecoveryPhones({ phones }: { phones: RecoveryPhone[] }) {
     try {
       await deleteRecoveryPhone(toDelete.id);
       showToast({ title: 'Recovery phone removed' });
-    } catch {
-      showToast({ title: 'Could not remove it. Please try again.', tone: 'error' });
+    } catch (problem) {
+      showToast({ title: 'Could not remove it', message: messageOf(problem), tone: 'error' });
     }
     setDeleting(false);
     setToDelete(null);

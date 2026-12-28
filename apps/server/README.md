@@ -29,6 +29,14 @@ Without an email account, the codes are only written in the terminal. To send th
 2. Try them with `npm run mail:test -- your@address.com`.
 3. Stop `npm run dev` with Ctrl+C and start it again.
 
+## Text messages
+
+There is no SMS company yet, so codes for phone numbers are not sent to a phone. They are written in the terminal where
+`npm run dev` runs. Look for `SMS (not really sent)`.
+
+With `NODE_ENV=production` the server never writes codes in its log. There, adding a phone number is refused until
+`src/sms/texter.ts` can really send messages. In India, an SMS company also needs your business registered for this (DLT).
+
 ## The shop page
 
 http://localhost:4100/admin is for the people who work in the shop: orders, exchanges and returns, products and stock,
@@ -91,7 +99,8 @@ order, a cancelled product, and an exchange or return that is asked for or stopp
 - `src/main.ts` starts the server, and `src/app.ts` lists its features.
 - `migrations/` holds the tables, as numbered files that run once, in order.
 - `src/auth/` is signing up, the emailed codes, logging in, staying logged in, logging out and forgotten passwords.
-- `src/me/` is for the person who is logged in: their details, and deleting the account.
+- `src/me/` is for the person who is logged in: their name, email, phone and recovery phones (`profile.service.ts`), and deleting the account.
+- `src/sms/` sends text messages, or for now writes them in the terminal.
 - `src/catalog/` is what the shop sells: categories, products, sizes and stock. The photos are in `photos/`.
 - `src/cart/` is the cart: what is in it, whether we have enough, and the bill. Shipping, tax and offers are in `bill.ts`.
 - `src/addresses/` is where people want their orders: up to 10 each, with one selected.

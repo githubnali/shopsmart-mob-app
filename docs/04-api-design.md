@@ -132,6 +132,21 @@ Errors: `409 EMAIL_TAKEN` (when the existing account is unverified, the server r
 
 ### 3.3 Me / profile
 
+> **Built so far:** every answer except the codes is the whole profile: `{id, fullName, email, phone, recoveryPhones: [{id, name, phone}]}`.
+> Signing up and logging in give the same as `user`, with `isNewUser`.
+>
+> | Endpoint | What it does |
+> |---|---|
+> | `GET /me`, `PATCH /me` `{fullName}` | Reads the profile, changes the name |
+> | `POST /me/email` `{email, password}` | `202` and a code to the new email. Needs the password. `409 EMAIL_TAKEN` |
+> | `POST /me/phone` `{phone}` | `202` and a code to the new number |
+> | `POST /me/recovery-phones` `{id?, name, phone}` | `202` and a code. With `id` it changes that one. `409 PHONE_IN_USE`, `422 TOO_MANY_RECOVERY_PHONES` (3) |
+> | `POST /me/confirm` `{challengeId, code}` | Saves what the code was for. `409 PHONE_TAKEN` is only told here, after the code |
+> | `PATCH`, `DELETE /me/recovery-phones/{id}` | Changes only the name, or removes it. No code needed |
+>
+> Differences from the plan: these codes go to `/me/confirm` and not to `/auth/otp/verify`, which works without a login.
+> `/auth/otp/resend` does work for them. The table below is the full plan.
+
 | Method | Path | Screen | Description |
 |---|---|---|---|
 | GET | `/me` | PRF-01 | Profile + counters `{ordersCount, addressesSummary:"Work, Office +3", paymentMethodsCount}` |
