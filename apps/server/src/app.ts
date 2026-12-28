@@ -26,6 +26,10 @@ import { Mailer, TerminalMailer } from './mail/mailer.js';
 import { SmtpMailer } from './mail/smtp-mailer.js';
 import { AccountService } from './me/account.service.js';
 import { MeController } from './me/me.controller.js';
+import { EmailSender, SHOP_EMAIL } from './orders/email-sender.js';
+import { OrdersController } from './orders/orders.controller.js';
+import { OrdersService } from './orders/orders.service.js';
+import { ReturnsService } from './orders/returns.service.js';
 
 /** The list of everything the server is made of. Each new feature is added here. */
 @Module({})
@@ -34,7 +38,15 @@ class AppModule {
     return {
       module: AppModule,
       imports: [DatabaseModule.connect(config.databaseUrl)],
-      controllers: [HealthController, AuthController, MeController, CatalogController, CartController, AddressesController],
+      controllers: [
+        HealthController,
+        AuthController,
+        MeController,
+        CatalogController,
+        CartController,
+        AddressesController,
+        OrdersController,
+      ],
       providers: [
         AuthService,
         CodesService,
@@ -45,10 +57,14 @@ class AppModule {
         CatalogService,
         CartService,
         AddressesService,
+        OrdersService,
+        ReturnsService,
+        EmailSender,
         { provide: AccessTokens, useValue: new AccessTokens(config.accessTokenKey) },
         { provide: APP_GUARD, useClass: LoginGuard }, // every address needs a login, unless it is @Public()
         { provide: CODE_SECRET, useValue: config.codeSecret },
         { provide: Mailer, useValue: mailer },
+        { provide: SHOP_EMAIL, useValue: config.shopEmail },
       ],
     };
   }

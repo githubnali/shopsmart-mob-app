@@ -16,18 +16,22 @@ type RadioCardProps = {
   minHeight: number;
   /** Shown in place of the round mark, for a card that opens something instead of being picked. */
   action?: ReactNode;
+  /** Greyed out, for a choice that is not possible yet. */
+  disabled?: boolean;
   children: ReactNode;
 };
 
 /** A bordered card that can be picked, e.g. an address or a way to pay. */
-export function RadioCard({ label, selected, onPress, minHeight, action, children }: RadioCardProps) {
+export function RadioCard({ label, selected, onPress, minHeight, action, disabled, children }: RadioCardProps) {
   return (
     <Pressable
       accessibilityRole={action ? 'button' : 'radio'}
       accessibilityLabel={label}
       aria-checked={action ? undefined : selected}
+      aria-disabled={disabled}
+      disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.card, { minHeight }, selected && styles.selected, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.card, { minHeight }, selected && styles.selected, pressed && styles.pressed, disabled && styles.disabled]}>
       <View style={styles.content}>{children}</View>
       {action ?? <RadioMark selected={selected} />}
     </Pressable>
@@ -49,6 +53,7 @@ const styles = StyleSheet.create({
   },
   selected: { borderWidth: 2, borderColor: colors.primary, paddingLeft: 14, paddingRight: 16, paddingVertical: 10 },
   pressed: { opacity: 0.85 },
+  disabled: { opacity: 0.5 },
   content: { flex: 1 },
   ring: {
     width: 20,

@@ -593,6 +593,13 @@ CREATE INDEX ON coupon_redemptions (coupon_id, user_id);
 
 ### 3.7 Orders, shipments and tracking
 
+> **Built so far:** `orders` and `order_items`, simpler than below, in `apps/server/migrations/0010_orders.sql`. One order is
+> one parcel, so the steps are times on the order (`ready_at`, `out_for_delivery_at`, `delivered_at`) and there is no status
+> column. An item can only be cancelled. Its `discount_minor` and `tax_minor` tell what is left to pay after that. When an
+> account is deleted, `user_id` is emptied, and name, phone and street too once the parcel has arrived.
+> `order_emails` (`0011_order_emails.sql`) lists the emails that still have to be sent. It is a small version of the outbox
+> in §3.10: saved together with the change, sent by the server a few seconds later, and tried again when that fails.
+
 ```sql
 CREATE SEQUENCE order_number_seq;
 
@@ -805,6 +812,10 @@ CREATE TABLE idempotency_keys (
 ```
 
 ### 3.9 Returns and exchanges
+
+> **Built so far:** `return_requests`, simpler than below, in `apps/server/migrations/0012_return_requests.sql`. As with orders,
+> the steps are times and there is no status column. Quantity, price and address are read from the order. There is no
+> `refunds` table yet, because refunds are only in cash.
 
 ```sql
 CREATE TABLE return_requests (

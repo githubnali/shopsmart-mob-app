@@ -1,15 +1,21 @@
 import { Image } from 'expo-image';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { messageOf } from '@/api/client';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
 import { FormScreen } from '@/components/FormScreen';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { PickupText, RequestItem } from '@/features/orders/OrderCard';
-import { useOrders } from '@/features/orders/orders';
-import { StepMark } from '@/features/orders/StepMark';
+import { showToast } from '@/components/Toast';
+import { Button } from '@/components/ui/Button';
+import { RequestItem, RequestMark, RequestStatusText } from '@/features/orders/OrderCard';
+import { keepItem, useOrders } from '@/features/orders/orders';
+import { OrdersGate } from '@/features/orders/OrdersGate';
 import { colors, fonts, radius, typography } from '@/theme/tokens';
 import { formatDayAndTime } from '@/utils/date';
+import { money } from '@/utils/money';
 
 const instructions = [
   {
@@ -22,11 +28,21 @@ const instructions = [
   },
 ];
 
-/** A confirmed exchange (screen EXC-01). Returns use the same page with their own words. */
+/** How far an exchange is (screen EXC-01). Returns use the same page with their own words. */
 export default function RequestScreen() {
+  return (
+    <OrdersGate title="Exchange or return" fallback="/orders">
+      <Request />
+    </OrdersGate>
+  );
+}
+
+function Request() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const order = useOrders().find((item) => item.id === id);
   const request = order?.request;
+  const [asking, setAsking] = useState(false);
+  const [stopping, setStopping] = useState(false);
 
   if (!order || !request) {
     return (
@@ -39,57 +55,107 @@ export default function RequestScreen() {
   const isExchange = request.type === 'EXCHANGE';
   const name = isExchange ? 'Exchange' : 'Return';
   const when = formatDayAndTime(request.expectedAt);
-  const estimate = isExchange ? `Estimated delivery on ${when}` : `Estimated pickup on ${when}`;
+  const { status } = request;
+  const beforePickup = status === 'REQUESTED' || status === 'PICKUP';
+  // A return has no date after the pickup, and nothing has one when it is over.
+  const estimate = isExchange
+    ? (beforePickup || status === 'RECEIVED' || status === 'SENT') && `Estimated delivery on ${when}`
+    : beforePickup && `Estimated pickup on ${when}`;
+  const title =
+    status === 'FINISHED'
+      ? `Your ${name} is Finished`
+      : status === 'REJECTED'
+        ? `Your ${name} was not Accepted`
+        : `Your ${name} Request is Confirmed`;
+
+  const stop = async () => {
+    setStopping(true);
+    try {
+      await keepItem(id);
+      showToast({ title: `${name} stopped`, message: 'You keep your item.' });
+      if (router.canGoBack()) router.back();
+      else router.replace('/orders');
+    } catch (problem) {
+      setAsking(false);
+      setStopping(false);
+      showToast({ title: `${name} not stopped`, message: messageOf(problem), tone: 'error' });
+    }
+  };
 
   return (
     <FormScreen header={<ScreenHeader title={name} fallback="/orders" />}>
       <Text style={styles.title} accessibilityRole="header">
-        Your {name} Request is Confirmed
+        {title}
       </Text>
       <Text style={styles.number}>
         Order <Text style={styles.bold}>#{order.number}</Text>
       </Text>
-      <Text style={styles.estimate}>{estimate}</Text>
+      {!!estimate && <Text style={styles.estimate}>{estimate}</Text>}
 
       <View style={[styles.card, styles.item]}>
         <RequestItem order={order} />
       </View>
 
       <View style={[styles.card, styles.status]}>
-        <StepMark state="current" />
+        <RequestMark status={status} />
         <View style={styles.statusText}>
-          <PickupText />
-          <Text style={styles.statusEstimate}>{estimate}</Text>
+          <RequestStatusText request={request} />
+          {!!estimate && <Text style={styles.statusEstimate}>{estimate}</Text>}
           {isExchange && <Text style={styles.newSize}>New size: {request.newSize}</Text>}
+          {!isExchange && beforePickup && (
+            <Text style={styles.newSize}>After checking it, we give you {money(request.refund)} back in cash.</Text>
+          )}
         </View>
       </View>
 
-      <View style={styles.instructions}>
-        <Image source={require('@/assets/images/icons/info-filled.png')} style={styles.info} tintColor={colors.link} />
-        <Text style={styles.instructionsText}>Instructions</Text>
-      </View>
+      {beforePickup && (
+        <>
+          <View style={styles.instructions}>
+            <Image source={require('@/assets/images/icons/info-filled.png')} style={styles.info} tintColor={colors.link} />
+            <Text style={styles.instructionsText}>Instructions</Text>
+          </View>
 
-      <View style={styles.guide}>
-        <View style={styles.guideTop}>
-          <Text style={styles.guideTitle} accessibilityRole="header">
-            How to Prepare Your Item for {name}
-          </Text>
-        </View>
-        <View style={styles.steps}>
-          {instructions.map((item, index) => (
-            <View key={item.title} style={styles.step}>
-              <View style={styles.stepNumber}>
-                <Text style={styles.stepNumberText}>{index + 1}</Text>
-              </View>
-              <View style={styles.stepText}>
-                <Text style={styles.stepTitle}>{item.title}</Text>
-                <Text style={styles.stepDetail}>{item.text}</Text>
-              </View>
+          <View style={styles.guide}>
+            <View style={styles.guideTop}>
+              <Text style={styles.guideTitle} accessibilityRole="header">
+                How to Prepare Your Item for {name}
+              </Text>
             </View>
-          ))}
-        </View>
-        <Image source={require('@/assets/images/checkout/bulb.png')} style={styles.bulb} />
-      </View>
+            <View style={styles.steps}>
+              {instructions.map((item, index) => (
+                <View key={item.title} style={styles.step}>
+                  <View style={styles.stepNumber}>
+                    <Text style={styles.stepNumberText}>{index + 1}</Text>
+                  </View>
+                  <View style={styles.stepText}>
+                    <Text style={styles.stepTitle}>{item.title}</Text>
+                    <Text style={styles.stepDetail}>{item.text}</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+            <Image source={require('@/assets/images/checkout/bulb.png')} style={styles.bulb} />
+          </View>
+        </>
+      )}
+
+      {status === 'REQUESTED' && (
+        <Button
+          title={`Stop this ${name.toLowerCase()}`}
+          variant="outline"
+          onPress={() => setAsking(true)}
+          style={styles.stop}
+        />
+      )}
+      <ConfirmDialog
+        visible={asking}
+        title={`Stop this ${name.toLowerCase()}?`}
+        message="You keep your item, and we do not come to pick it up."
+        confirmLabel="Stop"
+        loading={stopping}
+        onConfirm={stop}
+        onCancel={() => setAsking(false)}
+      />
     </FormScreen>
   );
 }
@@ -106,6 +172,7 @@ const styles = StyleSheet.create({
   statusEstimate: { ...typography.body, fontFamily: fonts.semibold, color: colors.textSecondary },
   newSize: { ...typography.caption, lineHeight: 18 },
 
+  stop: { marginTop: 16 },
   instructions: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingLeft: 1, marginTop: 21 },
   info: { width: 24, height: 24, margin: -4 }, // the picture has an empty edge
   instructionsText: { ...typography.body, color: colors.textSecondary },

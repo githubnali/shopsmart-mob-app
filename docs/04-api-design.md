@@ -403,6 +403,11 @@ Every cart mutation returns the **full cart**:
 | DELETE | `/me/payment-methods/{id}` | Remove | |
 | POST | `/webhooks/payments/{provider}` | (gateway → server) | Signature verified; deduplicated by event id |
 
+> **Built so far:** `POST /orders` instead of `POST /checkout/orders`, only for cash on delivery. The key is `orderKey` in the
+> body instead of a header, and is kept forever: the same key again gives the same order. There is no `cartId`, because
+> everyone has one cart. The answer is the whole list of orders (§3.11). Refusals: `CART_EMPTY`, `OUT_OF_STOCK`,
+> `PRICE_CHANGED` (422) and `ADDRESS_NOT_FOUND` (404).
+
 `POST /checkout/orders`:
 ```json
 // headers: Idempotency-Key: 6b0e…
@@ -426,6 +431,11 @@ Errors: `422 PRICE_CHANGED` (`expectedTotal` does not match the server's total; 
 ```
 
 ### 3.11 Orders and tracking
+
+> **Built so far:** `GET /orders` (everything, newest first, with items, address, amounts and the time of each step) and
+> `POST /orders/items/{itemId}/cancel` `{reason: CHANGED_MIND|BETTER_PRICE|TOO_SLOW|MISTAKE}`, until the parcel leaves (then
+> `409 ORDER_NOT_CANCELLABLE`). Tabs and the timeline are worked out in the app. Invoices and pages of older
+> orders are not built. Placing, each step and cancelling also send emails; no endpoint is needed for that.
 
 | Method | Path | Screen |
 |---|---|---|
@@ -476,6 +486,12 @@ Errors: `422 PRICE_CHANGED` (`expectedTotal` does not match the server's total; 
 The app shows buttons only from `actions`. This fixes the design defect D8, where Cancel showed after delivery.
 
 ### 3.12 Returns and exchanges
+
+> **Built so far:** three addresses under the ordered item instead of `/returns`: `POST /orders/items/{itemId}/return`
+> `{reason: DOES_NOT_FIT|NOT_AS_DESCRIBED|FAULTY|CHANGED_MIND}`, `.../exchange` `{variantId}` and `.../keep` (stop it, until the
+> courier leaves). The answer is the whole list of orders, where each item has `refund`, `returnUntil` and `request`. Refusals:
+> `NOT_DELIVERED`, `RETURN_TOO_LATE`, `REQUEST_EXISTS`, `REQUEST_NOT_CANCELLABLE` (409) and `OUT_OF_STOCK` (422). Always the
+> whole quantity, no photos, picked up at the address of the order, and refunds only in cash.
 
 | Method | Path | Screen |
 |---|---|---|

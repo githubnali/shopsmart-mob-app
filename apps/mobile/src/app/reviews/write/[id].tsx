@@ -12,11 +12,20 @@ import { TextArea } from '@/components/ui/TextArea';
 import { useCatalog } from '@/features/catalog/catalog';
 import { ItemCard } from '@/features/orders/ItemCard';
 import { useOrders } from '@/features/orders/orders';
+import { OrdersGate } from '@/features/orders/OrdersGate';
 import { saveReview, useOwnReview } from '@/features/reviews/reviews';
 import { spacing, typography } from '@/theme/tokens';
 
 /** Review a product that was delivered. No design: made in the same style. */
 export default function WriteReviewScreen() {
+  return (
+    <OrdersGate title="Your review">
+      <WriteReview />
+    </OrdersGate>
+  );
+}
+
+function WriteReview() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { getProduct } = useCatalog();
   const product = getProduct(id);
@@ -54,7 +63,7 @@ export default function WriteReviewScreen() {
         <Button title={before ? 'Save changes' : 'Post review'} onPress={save} disabled={!stars} loading={saving} />
       }>
       <View style={styles.item}>
-        <ItemCard product={product} size={order.size} quantity={order.quantity} />
+        <ItemCard order={order} />
       </View>
       <Text style={styles.question} accessibilityRole="header">
         How was it?

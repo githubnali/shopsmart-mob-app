@@ -65,7 +65,7 @@ export const getLoginNumber = () => loginNumber;
 
 /**
  * Opens the app for this person, with nothing left over from the previous one.
- * A new person starts empty. Others see the sample orders, until those come from the server too.
+ * A new person starts empty. Others see the sample messages, cards and wishlist, until those come from the server too.
  */
 export function startLogin({ fullName, email, phone }: ServerUser, isNew: boolean) {
   loginNumber++;

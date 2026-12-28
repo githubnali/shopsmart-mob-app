@@ -116,8 +116,3 @@ export const setQuantity = (id: string, quantity: number) => send('PATCH', `/ite
 export const removeFromCart = (id: string) => send('DELETE', `/items/${id}`);
 export const applyCoupon = (code: string) => send('POST', '/coupon', { code });
 export const removeCoupon = () => send('DELETE', '/coupon');
-
-/** The newest cart, for ordering. */
-export const checkCart = () => send('GET');
-/** After an order. */
-export const emptyCart = () => send('DELETE');

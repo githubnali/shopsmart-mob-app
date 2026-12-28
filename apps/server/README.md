@@ -11,6 +11,7 @@ You need Node.js 22.14 or newer, and PostgreSQL installed on this computer.
 | `npm test` | Checks that everything works, in a temporary place that leaves your data alone. The test database must be running. |
 | `npm run db:migrate` | Adds new tables from `migrations/`. `npm run dev` does this too. |
 | `npm run db:samples` | Puts the made-up products in the shop. Run it once. Later runs leave your changes alone. |
+| `npm run orders` | Shows the orders that still have to be delivered. See "Handling orders" below. |
 | `npm run db:open` | Opens the test database to look inside. Type `\q` to leave. |
 | `npm run db:start` / `npm run db:stop` | Starts or stops only the test database. Its data stays. |
 
@@ -40,6 +41,46 @@ UPDATE product_variants SET stock_qty = 0 WHERE sku = 'SKELETON-PRINT-T-SHIRT-M'
 UPDATE products SET status = 'ARCHIVED' WHERE slug = 'groove-x53';
 ```
 
+## Handling orders
+
+There is no page for this yet. `npm run orders` shows what to pack, where it goes and how much cash to collect.
+Then tell the customer how far it is, one step at a time:
+
+```
+npm run orders -- SS-2612-4574574 ready
+npm run orders -- SS-2612-4574574 out
+npm run orders -- SS-2612-4574574 delivered
+```
+
+Use `delivered` only when the cash was paid. A step cannot be taken back.
+
+### Exchanges and returns
+
+`npm run orders` also shows what customers want to send back, with the next step. These numbers start with `SR`:
+
+```
+npm run orders -- SR-2612-4574574 pickup      the courier leaves to get it
+npm run orders -- SR-2612-4574574 received    it is back in the shop: check it now
+npm run orders -- SR-2612-4574574 refunded    a return: you gave the cash back
+npm run orders -- SR-2612-4574574 sent        an exchange: the new size left
+npm run orders -- SR-2612-4574574 delivered   an exchange: the new size arrived
+npm run orders -- SR-2612-4574574 reject "It was worn"
+```
+
+- Customers can ask for 7 days after delivery, once for each product, and stop it until the courier leaves.
+- The new size of an exchange is taken from the stock at once. The old one goes back when you type `refunded` or `sent`,
+  unless the customer said it was faulty.
+- A return gives back what the customer paid for the product, without the shipping.
+
+### Order emails
+
+The customer gets an email for a new order, for each step above, and for a cancelled product. The shop gets one for a new
+order, a cancelled product, and an exchange or return that is asked for or stopped. They go to `SHOP_EMAIL` in `.env`, or to the address you send from when that is empty.
+
+- The server sends them, within about 5 seconds. While it is stopped they wait, and go out when it starts again.
+- When sending fails, it tries again for about a day. The order itself is never affected.
+- With a real email account in `.env`, test orders send real emails too. Use an account with your own email address.
+
 ## Folders
 
 - `src/main.ts` starts the server, and `src/app.ts` lists its features.
@@ -49,6 +90,8 @@ UPDATE products SET status = 'ARCHIVED' WHERE slug = 'groove-x53';
 - `src/catalog/` is what the shop sells: categories, products, sizes and stock. The photos are in `photos/`.
 - `src/cart/` is the cart: what is in it, whether we have enough, and the bill. Shipping, tax and offers are in `bill.ts`.
 - `src/addresses/` is where people want their orders: up to 10 each, with one selected.
+- `src/orders/` is what people bought: placing an order, cancelling it, exchanges and returns (`returns.service.ts`), the command for the shop (`shop.ts`),
+  and the emails about it (`letters.ts` is the text).
 - `src/mail/` sends emails, or writes them in the terminal when there is no email account.
 - `src/health/` is the health check, `src/database/` the connection, and `src/common/` is shared by all features.
 - `scripts/db.mjs` creates and starts the test database.

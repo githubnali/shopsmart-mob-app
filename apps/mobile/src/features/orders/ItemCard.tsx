@@ -1,19 +1,19 @@
 import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
 
-import type { Product } from '@/features/catalog/catalog';
+import type { Order } from '@/features/orders/orders';
 import { colors, fonts, radius, typography } from '@/theme/tokens';
 
 /** An ordered product, with its photo filling the left edge of the card. */
-export function ItemCard({ product, size, quantity }: { product: Product; size?: string; quantity: number }) {
+export function ItemCard({ order: { title, image, size, quantity } }: { order: Order }) {
   const details = [size && `Size ${size}`, `Quantity: ${quantity}`].filter(Boolean).join(' · ');
 
   return (
     <View style={styles.card}>
-      <Image source={product.image} style={styles.photo} contentPosition="top" />
+      <Image source={image} style={styles.photo} contentPosition="top" />
       <View style={styles.text}>
         <Text style={styles.title} numberOfLines={1}>
-          {product.title}
+          {title}
         </Text>
         <Text style={styles.details} numberOfLines={1}>
           {details}

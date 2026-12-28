@@ -1,20 +1,28 @@
-import { checkCart, emptyCart } from '@/features/cart/cart';
-import { type Address, addressLines, addressTitle, getSelectedAddress } from '@/features/checkout/addresses';
+import type { ImageProps } from 'expo-image';
+import { useEffect } from 'react';
+
+import { photoAddress } from '@/api/client';
+import { loadCart } from '@/features/cart/cart';
+import { type Address, addressLines, addressTitle } from '@/features/checkout/addresses';
 import { notify } from '@/features/inbox/inbox';
-import { dayFromNow } from '@/utils/date';
-import { createStore } from '@/utils/store';
+import { money } from '@/utils/money';
+import { createServerStore } from '@/utils/serverStore';
 
 /**
- * TEST STAND-IN for orders (/v1/orders). No payment is taken and nothing is sent.
- * Each product is tracked by itself, so products bought together share only the order number.
+ * The orders on the server (/v1/orders), with their exchanges and returns.
+ * An order on the server is one parcel. The screens show each product in it as a card of its own.
  */
 export type OrderStep = 'PLACED' | 'READY' | 'OUT_FOR_DELIVERY' | 'DELIVERED';
 export type RequestType = 'EXCHANGE' | 'RETURN';
 
 export type Order = {
+  /** One product in the parcel. */
   id: string;
   number: string;
   productId: string;
+  /** As it was when it was ordered. */
+  title: string;
+  image?: ImageProps['source'];
   size?: string;
   quantity: number;
   status: OrderStep | 'CANCELLED';
@@ -24,8 +32,33 @@ export type Order = {
   arrivesAt: number;
   /** A copy, so editing a saved address later does not change old orders. */
   deliverTo: { label: string; title: string; lines: string };
+  parcel: {
+    /** Made up by the app when ordering. */
+    key: string;
+    /** In cash, for everything in the parcel that is not cancelled, in dollars. */
+    toPay: number;
+    /** How many products in it are not cancelled. */
+    products: number;
+  };
+  /** What a return gives back, in dollars. */
+  refund: number;
+  /** Until then it can be exchanged or returned. */
+  returnUntil?: number;
   /** Set after asking to exchange or return it. */
-  request?: { type: RequestType; at: number; expectedAt: number; reason?: string; newSize?: string };
+  request?: SendBack;
+};
+
+export type RequestStatus = 'REQUESTED' | 'PICKUP' | 'RECEIVED' | 'SENT' | 'FINISHED' | 'REJECTED';
+export type SendBack = {
+  type: RequestType;
+  status: RequestStatus;
+  at: number;
+  /** When we come to pick up a return, or bring the new size of an exchange. */
+  expectedAt: number;
+  newSize?: string;
+  refund: number;
+  /** Why the shop did not accept it. */
+  rejectReason?: string;
 };
 
 export const orderSteps: Record<OrderStep, { title: string; text: string }> = {
@@ -36,118 +69,129 @@ export const orderSteps: Record<OrderStep, { title: string; text: string }> = {
 };
 export const stepOrder = Object.keys(orderSteps) as OrderStep[];
 
-const RETURN_DAYS = 7;
-const DAY = 24 * 60 * 60 * 1000;
+type ServerOrder = {
+  number: string;
+  orderKey: string;
+  address: Omit<Address, 'id' | 'selected'>;
+  placedAt: string;
+  readyAt: string | null;
+  outForDeliveryAt: string | null;
+  deliveredAt: string | null;
+  arrivesAt: string;
+  items: {
+    id: string;
+    productId: string;
+    title: string;
+    size: string | null;
+    photo: string | null;
+    quantity: number;
+    cancelledAt: string | null;
+    /** In cents. */
+    refund: { amount: number };
+    returnUntil: string | null;
+    request: ServerRequest | null;
+  }[];
+  /** In cents. */
+  summary: { total: { amount: number } };
+};
 
-const copyAddress = (address: Address) => ({
-  label: address.label,
-  title: addressTitle(address),
-  lines: addressLines(address),
-});
+type ServerRequest = {
+  type: RequestType;
+  newSize: string | null;
+  expectedAt: string;
+  requestedAt: string;
+  pickupAt: string | null;
+  receivedAt: string | null;
+  sentAt: string | null;
+  finishedAt: string | null;
+  rejectedAt: string | null;
+  rejectReason: string | null;
+};
 
-const work = { label: 'Work', title: 'Work 💼', lines: '550 Hickpoochee Ave LaBelle Florida\nUnited States - 33935' };
+function toRequest(request: ServerRequest, refund: number): SendBack {
+  const status =
+    (request.rejectedAt && 'REJECTED') ||
+    (request.finishedAt && 'FINISHED') ||
+    (request.sentAt && 'SENT') ||
+    (request.receivedAt && 'RECEIVED') ||
+    (request.pickupAt && 'PICKUP') ||
+    'REQUESTED';
+  return {
+    type: request.type,
+    status,
+    at: Date.parse(request.requestedAt),
+    expectedAt: Date.parse(request.expectedAt),
+    newSize: request.newSize ?? undefined,
+    refund,
+    rejectReason: request.rejectReason ?? undefined,
+  };
+}
 
-const deliveredOn = (day: number) => ({
-  PLACED: dayFromNow(day - 1, 13),
-  READY: dayFromNow(day, 11, 15),
-  OUT_FOR_DELIVERY: dayFromNow(day, 13),
-  DELIVERED: dayFromNow(day, 19),
-});
+function toOrders({ number, orderKey, address, arrivesAt, items, summary, ...order }: ServerOrder): Order[] {
+  const steps = [order.placedAt, order.readyAt, order.outForDeliveryAt, order.deliveredAt];
+  /** The finished steps. A cancelled product stops where it was, also when the rest of the parcel goes on. */
+  const timesUntil = (end: string | null) => {
+    const times: Order['times'] = {};
+    steps.forEach((time, index) => {
+      if (time && (!end || Date.parse(time) <= Date.parse(end))) times[stepOrder[index]] = Date.parse(time);
+    });
+    return times;
+  };
+  const times = timesUntil(null);
+  const status = stepOrder.findLast((step) => times[step]) ?? 'PLACED';
+  const deliverTo = { label: address.label, title: addressTitle(address), lines: addressLines(address) };
+  const products = items.filter((item) => !item.cancelledAt).length;
 
-// Dates count back from today, so the 7 days for returns have not passed for the first ones.
-const sampleOrders: Order[] = [
-  {
-    id: 'o1',
-    number: '4574574574',
-    productId: 'skeleton-print-t-shirt',
-    size: 'M',
-    quantity: 3,
-    status: 'READY',
-    times: { PLACED: dayFromNow(-1, 13), READY: dayFromNow(0, 0, 15) },
-    arrivesAt: dayFromNow(1, 14),
-    deliverTo: work,
-  },
-  {
-    id: 'o2',
-    number: '4574574321',
-    productId: 'skeleton-print-t-shirt',
-    size: 'S',
-    quantity: 1,
-    status: 'DELIVERED',
-    times: deliveredOn(-3),
-    arrivesAt: dayFromNow(-3, 14),
-    deliverTo: work,
-    request: { type: 'EXCHANGE', at: dayFromNow(-1, 10), expectedAt: dayFromNow(3, 14), newSize: 'M' },
-  },
-  {
-    id: 'o3',
-    number: '4574573988',
-    productId: 'fashion-style-plain-t-shirt',
-    size: 'L',
-    quantity: 3,
-    status: 'DELIVERED',
-    times: deliveredOn(-2),
-    arrivesAt: dayFromNow(-2, 14),
-    deliverTo: work,
-  },
-  {
-    id: 'o4',
-    number: '4574571260',
-    productId: 'groove-x53',
-    quantity: 1,
-    status: 'DELIVERED',
-    times: deliveredOn(-20),
-    arrivesAt: dayFromNow(-20, 14),
-    deliverTo: work,
-  },
-  {
-    id: 'o5',
-    number: '4574572045',
-    productId: 'oversized-black-jacket',
-    size: 'M',
-    quantity: 1,
-    status: 'DELIVERED',
-    times: deliveredOn(-5),
-    arrivesAt: dayFromNow(-5, 14),
-    deliverTo: work,
-    request: { type: 'RETURN', at: dayFromNow(-1, 16), expectedAt: dayFromNow(1, 14), reason: 'Does not fit' },
-  },
-];
+  return items.map(({ id, productId, title, size, photo, quantity, cancelledAt, refund, returnUntil, request }) => ({
+    id,
+    number,
+    productId,
+    title,
+    size: size ?? undefined,
+    image: photo ? { uri: photoAddress(photo) } : undefined,
+    quantity,
+    status: cancelledAt ? 'CANCELLED' : status,
+    times: timesUntil(cancelledAt),
+    arrivesAt: Date.parse(arrivesAt),
+    deliverTo,
+    parcel: { key: orderKey, toPay: summary.total.amount / 100, products },
+    refund: refund.amount / 100,
+    returnUntil: returnUntil ? Date.parse(returnUntil) : undefined,
+    request: request ? toRequest(request, refund.amount / 100) : undefined,
+  }));
+}
 
-const store = createStore<Order[]>(sampleOrders, []);
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+export const orderStore = createServerStore('/orders', ({ items }: { items: ServerOrder[] }) => items.flatMap(toOrders));
 
-/** Newest first. */
-export const useOrders = () => store.useValue();
+const none: Order[] = [];
 
-const change = (id: string, changes: Partial<Order>) =>
-  store.set(store.get().map((order) => (order.id === id ? { ...order, ...changes } : order)));
+/** Newest first. Pages that cannot do without them use OrdersGate. */
+export function useOrders(): Order[] {
+  const { value: orders } = orderStore.useState();
+  const missing = !orders;
+  useEffect(() => {
+    if (missing) void orderStore.load();
+  }, [missing]);
+  return orders ?? none;
+}
 
-/** Orders everything in the cart. Returns the order number. */
-export async function placeOrder(_paymentId: string): Promise<string> {
-  const address = getSelectedAddress();
-  const { lines, canOrder } = await checkCart();
-  if (!address || !canOrder) throw new Error('An address and items that we have are needed');
-  await wait(1200);
-  // First, so that when this fails there is no order while the cart is still full.
-  await emptyCart();
+/** For `placeOrder`. Keep the same one when trying again, and nobody gets two orders. */
+export const newOrderKey = () =>
+  'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
 
-  const now = Date.now();
-  const number = String(now).slice(-10);
-  const orders = lines.map(
-    ({ productId, size, quantity }, index): Order => ({
-      productId,
-      size,
-      quantity,
-      id: `${number}-${index}`,
-      number,
-      status: 'PLACED',
-      times: { PLACED: now },
-      arrivesAt: dayFromNow(3, 14),
-      deliverTo: copyAddress(address),
-    }),
-  );
-  store.set([...orders, ...store.get()]);
+/**
+ * Orders everything in the cart, to be paid in cash at the door. `toPay` is the total the person saw.
+ * Returns the order number. Throws an ApiProblem with a message for the person.
+ */
+export async function placeOrder(orderKey: string, addressId: string, toPay: number): Promise<string> {
+  const orders = await orderStore.send('POST', '', {
+    orderKey,
+    addressId,
+    paymentMethod: 'COD',
+    expectedTotal: { amount: Math.round(toPay * 100), currency: 'USD' },
+  });
+  void loadCart(); // the server has emptied it
+  const number = orders.find((order) => order.parcel.key === orderKey)?.number ?? '';
   notify({
     category: 'SHIPMENTS',
     title: 'Order placed',
@@ -162,29 +206,75 @@ export const canCancel = (order: Order) => order.status === 'PLACED' || order.st
 
 /** Still on its way, or being exchanged or returned. */
 export const isOngoing = (order: Order) =>
-  order.request ? order.request.expectedAt > Date.now() : order.status !== 'DELIVERED' && order.status !== 'CANCELLED';
+  order.request
+    ? order.request.status !== 'FINISHED' && order.request.status !== 'REJECTED'
+    : order.status !== 'DELIVERED' && order.status !== 'CANCELLED';
 
-/** Return and exchange are possible for 7 days after delivery. */
-export const canSendBack = (order: Order) =>
-  !order.request && !!order.times.DELIVERED && Date.now() - order.times.DELIVERED < RETURN_DAYS * DAY;
+export const cancelReasons = {
+  'I changed my mind': 'CHANGED_MIND',
+  'I found a better price': 'BETTER_PRICE',
+  'It takes too long': 'TOO_SLOW',
+  'I ordered by mistake': 'MISTAKE',
+};
+export type CancelReason = keyof typeof cancelReasons;
 
-export async function cancelOrder(id: string, _reason: string): Promise<void> {
-  await wait(600);
-  change(id, { status: 'CANCELLED' });
+/** Cancels one product. Throws an ApiProblem with a message for the person. */
+export async function cancelOrder(id: string, reason: CancelReason): Promise<void> {
+  await orderStore.send('POST', `/items/${id}/cancel`, { reason: cancelReasons[reason] });
   notify({
     category: 'SHIPMENTS',
     title: 'Order cancelled',
-    text: 'Anything you paid goes back the way you paid it.',
+    text: 'You do not have to pay for it.',
     link: { pathname: '/order/[id]', params: { id } },
   });
 }
 
-export async function requestReturn(id: string, reason: string): Promise<void> {
-  await wait(600);
-  change(id, { request: { type: 'RETURN', at: Date.now(), expectedAt: dayFromNow(2, 14), reason } });
+/** Possible for some days after delivery. The server decides how many. */
+export const canSendBack = (order: Order) => (order.returnUntil ?? 0) > Date.now();
+
+export const returnReasons = {
+  'Does not fit': 'DOES_NOT_FIT',
+  'Not as described': 'NOT_AS_DESCRIBED',
+  'Damaged or faulty': 'FAULTY',
+  'I changed my mind': 'CHANGED_MIND',
+};
+export type ReturnReason = keyof typeof returnReasons;
+
+/** These throw an ApiProblem with a message for the person. */
+export async function requestReturn(id: string, reason: ReturnReason): Promise<void> {
+  await orderStore.send('POST', `/items/${id}/return`, { reason: returnReasons[reason] });
+}
+/** `sizeId` is the id of the new size in the catalog. */
+export async function requestExchange(id: string, sizeId?: string): Promise<void> {
+  await orderStore.send('POST', `/items/${id}/exchange`, { variantId: sizeId });
+}
+/** Stops the exchange or return. Possible until the courier leaves to get the item. */
+export async function keepItem(id: string): Promise<void> {
+  await orderStore.send('POST', `/items/${id}/keep`, {});
 }
 
-export async function requestExchange(id: string, newSize: string): Promise<void> {
-  await wait(600);
-  change(id, { request: { type: 'EXCHANGE', at: Date.now(), expectedAt: dayFromNow(4, 14), newSize } });
+/** What the screens say about how far an exchange or return is. */
+export function requestText({ type, status, newSize, refund, rejectReason }: SendBack): { title: string; text: string } {
+  const isReturn = type === 'RETURN';
+  switch (status) {
+    case 'REQUESTED':
+      return { title: 'Waiting for pickup', text: 'We will send our agent to pick the item.' };
+    case 'PICKUP':
+      return { title: 'Out for pickup', text: 'Our agent is out to pick the item. Soon you will get a call from us.' };
+    case 'RECEIVED':
+      return {
+        title: 'We have your item',
+        text: isReturn
+          ? `We are checking it. Then you get ${money(refund)} back in cash.`
+          : `We are checking it. Then we send you size ${newSize}.`,
+      };
+    case 'SENT':
+      return { title: 'New size on its way', text: `Size ${newSize} is out for delivery. You do not have to pay anything.` };
+    case 'FINISHED':
+      return isReturn
+        ? { title: 'Money returned', text: `You got ${money(refund)} back in cash.` }
+        : { title: 'Exchanged', text: `Your new size ${newSize} was delivered.` };
+    case 'REJECTED':
+      return { title: 'Not accepted', text: rejectReason ?? '' };
+  }
 }

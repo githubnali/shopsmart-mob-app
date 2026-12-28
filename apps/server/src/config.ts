@@ -13,6 +13,8 @@ export type Config = {
   accessTokenKey: string;
   /** The email account to send from. Without it, emails are only written in the terminal. */
   smtp?: Smtp;
+  /** Where the shop wants to hear about new and cancelled orders. */
+  shopEmail: string;
   /** Websites that may call this server from a browser. Phones do not need this. */
   webOrigins: string[];
   /** True on the real server, where test stand-ins are not allowed. */
@@ -38,13 +40,19 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   // The preview of the app on this computer.
   const webOrigins = env.WEB_ORIGINS?.split(',') ?? (production ? [] : ['http://localhost:8081']);
 
+  const smtp = readSmtp(env);
+  // Without any email account it is only a name in the terminal.
+  const shopEmail = env.SHOP_EMAIL || smtp?.from || 'shop@localhost';
+  if (!/^[^\s,@]+@[^\s,@]+$/.test(shopEmail)) throw new Error('SHOP_EMAIL must be one email address.');
+
   return {
     host: env.HOST ?? '127.0.0.1',
     port,
     databaseUrl,
     codeSecret,
     accessTokenKey,
-    smtp: readSmtp(env),
+    smtp,
+    shopEmail,
     webOrigins,
     production,
   };

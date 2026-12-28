@@ -125,7 +125,7 @@ function checkQuantity(wanted: number, stock: number, inCart = 0) {
   throw new ApiError(422, 'OUT_OF_STOCK', message, { maxQuantity: stock });
 }
 
-async function readCart(db: Pool | PoolClient, userId: string) {
+export async function readCart(db: Pool | PoolClient, userId: string) {
   const { rows } = await db.query<LineRow>(
     `SELECT v.id AS "variantId", p.slug AS "productId", p.title, p.description, v.size, p.price_minor AS price,
             i.quantity, CASE WHEN p.status = 'ACTIVE' THEN v.stock_qty ELSE 0 END AS stock,
@@ -138,11 +138,16 @@ async function readCart(db: Pool | PoolClient, userId: string) {
     [userId],
   );
   const choice = await db.query<{ coupon: string | null }>('SELECT coupon FROM carts WHERE user_id = $1', [userId]);
+  // An order that was cancelled completely does not count, because then the offer was never used.
+  const ordered = await db.query(
+    `SELECT 1 FROM orders o JOIN order_items i ON i.order_id = o.id
+     WHERE o.user_id = $1 AND i.cancelled_at IS NULL LIMIT 1`,
+    [userId],
+  );
 
   // What is sold out stays in the list, so the person sees what happened, but it is not in the bill.
   const itemTotal = rows.reduce((sum, row) => (row.stock > 0 ? sum + row.price * row.quantity : sum), 0);
-  // Orders are not on the server yet, so everyone's next order counts as their first.
-  const bill = makeBill(itemTotal, choice.rows[0]?.coupon ?? null, false);
+  const bill = makeBill(itemTotal, choice.rows[0]?.coupon ?? null, ordered.rows.length > 0);
 
   return {
     items: rows.map(toLine),

@@ -3,29 +3,27 @@ import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
-import { useCatalog } from '@/features/catalog/catalog';
-import { type Order, orderSteps } from '@/features/orders/orders';
+import { type Order, orderSteps, requestText, type SendBack } from '@/features/orders/orders';
 import { StepMark } from '@/features/orders/StepMark';
 import { colors, fonts, radius, typography } from '@/theme/tokens';
 import { formatDate, formatDayAndTime, formatTimeAndDay } from '@/utils/date';
 
-/** One order in the list. Exchanges and returns show the pickup instead of the delivery. */
+/** One order in the list. Exchanges and returns show how far they are instead of the delivery. */
 export function OrderCard({ order }: { order: Order }) {
   return order.request ? <RequestCard order={order} /> : <DeliveryCard order={order} />;
 }
 
 function DeliveryCard({ order }: { order: Order }) {
-  const product = useCatalog().getProduct(order.productId);
   const cancelled = order.status === 'CANCELLED';
   const step = order.status === 'CANCELLED' ? undefined : orderSteps[order.status];
 
   return (
     <View style={[styles.card, styles.padded]}>
       <View style={styles.top}>
-        <Image source={product?.image} style={styles.photo} contentPosition="top" />
+        <Image source={order.image} style={styles.photo} contentPosition="top" />
         <View style={styles.topText}>
           <Text style={styles.name} numberOfLines={1}>
-            {product?.title}
+            {order.title}
           </Text>
           <Text style={styles.small}>Order placed on {formatDate(order.times.PLACED ?? order.arrivesAt)}</Text>
           <Text style={styles.small}>Quantity: {order.quantity}</Text>
@@ -41,7 +39,7 @@ function DeliveryCard({ order }: { order: Order }) {
         <View style={styles.statusText}>
           <Text style={styles.statusTitle}>{step?.title ?? 'Order cancelled'}</Text>
           <Text style={styles.statusDetail}>{step?.text ?? 'This item will not be delivered.'}</Text>
-          {order.times.DELIVERED ? (
+          {order.status === 'DELIVERED' && order.times.DELIVERED ? (
             <Text style={styles.time}>{formatTimeAndDay(order.times.DELIVERED)}</Text>
           ) : (
             !cancelled && (
@@ -66,6 +64,9 @@ function DeliveryCard({ order }: { order: Order }) {
 }
 
 function RequestCard({ order }: { order: Order }) {
+  if (!order.request) return null;
+  const { status } = order.request;
+
   return (
     <View style={[styles.card, styles.requestCard]}>
       <View style={styles.requestTop}>
@@ -73,17 +74,19 @@ function RequestCard({ order }: { order: Order }) {
       </View>
       <View style={styles.requestBottom}>
         <View style={styles.pickup}>
-          <StepMark state="current" />
-          <PickupText />
+          <RequestMark status={status} />
+          <RequestStatusText request={order.request} />
         </View>
-        <View style={styles.note}>
-          <Image
-            source={require('@/assets/images/icons/info-filled.png')}
-            style={styles.noteIcon}
-            tintColor={colors.link}
-          />
-          <Text style={styles.noteText}>Pack the item properly</Text>
-        </View>
+        {(status === 'REQUESTED' || status === 'PICKUP') && (
+          <View style={styles.note}>
+            <Image
+              source={require('@/assets/images/icons/info-filled.png')}
+              style={styles.noteIcon}
+              tintColor={colors.link}
+            />
+            <Text style={styles.noteText}>Pack the item properly</Text>
+          </View>
+        )}
         <DetailsButton onPress={() => router.push({ pathname: '/request/[id]', params: { id: order.id } })} />
       </View>
     </View>
@@ -92,15 +95,14 @@ function RequestCard({ order }: { order: Order }) {
 
 /** Photo, name and date of a product being sent back. */
 export function RequestItem({ order }: { order: Order }) {
-  const product = useCatalog().getProduct(order.productId);
   if (!order.request) return null;
 
   return (
     <View style={styles.top}>
-      <Image source={product?.image} style={styles.requestPhoto} contentPosition="top" />
+      <Image source={order.image} style={styles.requestPhoto} contentPosition="top" />
       <View style={styles.topText}>
         <Text style={styles.requestName} numberOfLines={1}>
-          {product?.title}
+          {order.title}
         </Text>
         <Text style={styles.requestDetail}>
           {order.request.type === 'EXCHANGE' ? 'Exchange' : 'Return'} initiated on {formatDate(order.request.at)}
@@ -111,11 +113,20 @@ export function RequestItem({ order }: { order: Order }) {
   );
 }
 
-export function PickupText() {
+/** A ring while it is busy, a tick when it is finished, a red sign when it was not accepted. */
+export function RequestMark({ status }: { status: SendBack['status'] }) {
+  if (status === 'REJECTED') {
+    return <Image source={require('@/assets/images/icons/info.png')} style={styles.rejected} tintColor={colors.danger} />;
+  }
+  return <StepMark state={status === 'FINISHED' ? 'done' : 'current'} />;
+}
+
+export function RequestStatusText({ request }: { request: SendBack }) {
+  const { title, text } = requestText(request);
   return (
     <View style={styles.pickupText}>
-      <Text style={styles.pickupTitle}>Out for pickup</Text>
-      <Text style={styles.pickupDetail}>Our agent is out to pick the item. Soon you will get a call from us.</Text>
+      <Text style={styles.pickupTitle}>{title}</Text>
+      <Text style={styles.pickupDetail}>{text}</Text>
     </View>
   );
 }
@@ -159,6 +170,7 @@ const styles = StyleSheet.create({
   requestDetail: { ...typography.body, lineHeight: 22, color: colors.textSecondary },
   requestBottom: { padding: 15, gap: 16 },
   pickup: { flexDirection: 'row', gap: 11 },
+  rejected: { width: 20, height: 20 },
   pickupText: { flex: 1, paddingTop: 2 },
   pickupTitle: { ...typography.body, fontFamily: fonts.semibold },
   pickupDetail: { ...typography.caption, lineHeight: 18, maxWidth: 240, marginTop: 5 },

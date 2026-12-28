@@ -18,7 +18,6 @@ import {
   saveCard,
 } from '@/features/checkout/cards';
 import { type LabelChoice, labelOf, LabelPicker } from '@/features/checkout/LabelPicker';
-import { selectPayment } from '@/features/checkout/payment';
 
 type Field = 'number' | 'expiry' | 'cvv';
 
@@ -52,13 +51,12 @@ export default function AddCardScreen() {
     if (!canSave || saving) return;
     setSaving(true);
     try {
-      const card = await saveCard({
+      await saveCard({
         brand: getBrand(number),
         last4: number.slice(-4),
         expiry,
         label: labelOf(label),
       });
-      if (from !== 'profile') selectPayment(card.id);
       if (router.canGoBack()) router.back();
       else router.replace(fallback);
     } catch {

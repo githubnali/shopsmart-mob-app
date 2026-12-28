@@ -9,6 +9,7 @@ import { ProductGrid } from '@/features/catalog/ProductGrid';
 import { ItemCard } from '@/features/orders/ItemCard';
 import { useOrders } from '@/features/orders/orders';
 import { colors, fonts, spacing, typography } from '@/theme/tokens';
+import { money } from '@/utils/money';
 
 /** Thank-you page after ordering (screen ORD-OK). */
 export default function SuccessScreen() {
@@ -16,9 +17,11 @@ export default function SuccessScreen() {
   const { number } = useLocalSearchParams<{ number: string }>();
   const { getProduct, getSimilar } = useCatalog();
   const orders = useOrders().filter((order) => order.number === number);
-  const products = orders.flatMap((order) => getProduct(order.productId) ?? []);
-  const similar = products[0]
-    ? getSimilar(products[0], 6).filter((product) => !products.includes(product)).slice(0, 4)
+  const first = getProduct(orders[0]?.productId ?? '');
+  const similar = first
+    ? getSimilar(first, 6)
+        .filter((product) => !orders.some((order) => order.productId === product.id))
+        .slice(0, 4)
     : [];
 
   // Opened without an order, e.g. after reloading the page.
@@ -40,10 +43,11 @@ export default function SuccessScreen() {
         Thank you for shopping with us
       </Text>
       <Text style={styles.text}>Your order has been successfully placed.</Text>
+      <Text style={styles.pay}>Please pay {money(orders[0].parcel.toPay)} in cash when it arrives.</Text>
 
       <View style={styles.items}>
-        {orders.map((order, index) => (
-          <ItemCard key={order.id} product={products[index]} size={order.size} quantity={order.quantity} />
+        {orders.map((order) => (
+          <ItemCard key={order.id} order={order} />
         ))}
       </View>
 
@@ -74,6 +78,7 @@ const styles = StyleSheet.create({
   check: { width: 60, height: 60, alignSelf: 'center' },
   title: { ...typography.display, textAlign: 'center', alignSelf: 'center', maxWidth: 260, marginTop: 30 },
   text: { ...typography.body, color: colors.textSecondary, textAlign: 'center', marginTop: 14 },
+  pay: { ...typography.body, fontFamily: fonts.semibold, textAlign: 'center', marginTop: 4 },
   items: { gap: spacing.md, marginTop: 13 },
   track: { marginTop: 23, marginBottom: 8 },
   heading: { fontFamily: fonts.bold, fontSize: 20, lineHeight: 28, color: colors.textPrimary, marginTop: 14, marginBottom: 14 },

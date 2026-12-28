@@ -5,12 +5,15 @@ import { createApp } from '../app.js';
 import { loadEnvFile, readConfig } from '../config.js';
 import { migrate } from '../database/migrate.js';
 import { type Mail, Mailer } from '../mail/mailer.js';
+import { EmailSender } from '../orders/email-sender.js';
 
 /** Keeps the emails, so a test can read the code in them. */
 class TestMailer extends Mailer {
   readonly sent: Mail[] = [];
+  broken = false;
 
   async send(mail: Mail) {
+    if (this.broken) throw new Error('The email company does not answer');
     this.sent.push(mail);
   }
 }
@@ -37,7 +40,7 @@ export async function startTestServer(name: string) {
     await db.query(`CREATE SCHEMA ${schema}`);
     await db.query(`SET search_path = ${schema}, public`);
     await migrate(url.href);
-    app = await createApp({ ...config, databaseUrl: url.href }, mailer);
+    app = await createApp({ ...config, databaseUrl: url.href, shopEmail: 'shop@email.com' }, mailer);
     await app.listen(0, '127.0.0.1');
   } catch (error) {
     await stop();
@@ -70,6 +73,9 @@ export async function startTestServer(name: string) {
       });
       return { status: response.status, body: await response.json() };
     },
+    mailer,
+    /** Sends the order emails that are due. The real server does this every few seconds. */
+    sendOrderEmails: () => app!.get(EmailSender).sendWaiting(),
     mails: (to: string) => mailer.sent.filter((mail) => mail.to === to),
     /** The code in the newest email to this address. */
     lastCode(to: string) {

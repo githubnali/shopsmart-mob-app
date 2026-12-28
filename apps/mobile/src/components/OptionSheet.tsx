@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { messageOf } from '@/api/client';
 import { Button } from '@/components/ui/Button';
 import { RadioMark } from '@/components/ui/RadioCard';
 import { colors, spacing, typography } from '@/theme/tokens';
@@ -21,7 +22,7 @@ export function OptionSheet({ title, message, options, confirmLabel, onConfirm, 
   const insets = useSafeAreaInsets();
   const [choice, setChoice] = useState('');
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState('');
 
   const close = () => {
     if (!busy) onClose();
@@ -29,11 +30,11 @@ export function OptionSheet({ title, message, options, confirmLabel, onConfirm, 
 
   const confirm = async () => {
     setBusy(true);
-    setFailed(false);
+    setFailed('');
     try {
       await onConfirm(choice);
-    } catch {
-      setFailed(true);
+    } catch (problem) {
+      setFailed(messageOf(problem));
       setBusy(false);
     }
   };
@@ -57,7 +58,11 @@ export function OptionSheet({ title, message, options, confirmLabel, onConfirm, 
             <RadioMark selected={option === choice} />
           </Pressable>
         ))}
-        {failed && <Text style={styles.error}>Something went wrong. Please try again.</Text>}
+        {!!failed && (
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {failed}
+          </Text>
+        )}
         <Button title={confirmLabel} onPress={confirm} disabled={!choice} loading={busy} style={styles.button} />
       </View>
     </Modal>

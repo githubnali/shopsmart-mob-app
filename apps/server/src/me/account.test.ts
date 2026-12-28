@@ -33,6 +33,14 @@ test('deletes the person and everything that belongs to them, but nobody else', 
   const address = { label: 'Home', recipient: 'Kyle Garrick', phone: '+919876543210', street: '1 Main Road' };
   const area = { city: 'Pune', state: 'Maharashtra', postalCode: '411001', country: 'India' };
   assert.equal((await server.post('/addresses', { ...address, ...area }, phone.accessToken)).status, 201);
+  await server.db.query(
+    `INSERT INTO orders (id, number, user_id, order_key, payment_method, currency, shipping_minor, arrives_at,
+                         ready_at, out_for_delivery_at, delivered_at,
+                         label, recipient, phone, street, postal_code, city, state, country)
+     VALUES (gen_random_uuid(), 'SS-1', $1, gen_random_uuid(), 'COD', 'USD', 0, now(), now(), now(), now(),
+             'Home', 'Kyle Garrick', '+919876543210', '1 Main Road', '411001', 'Pune', 'Maharashtra', 'India')`,
+    [phone.user.id],
+  );
 
   assert.equal((await remove(phone.accessToken, { password: PASSWORD, reason: 'PRIVACY' })).status, 204);
 
@@ -44,8 +52,11 @@ test('deletes the person and everything that belongs to them, but nobody else', 
   for (const { name } of tables) {
     const { rows } = await server.db.query(`SELECT * FROM ${name}`);
     const text = JSON.stringify(rows);
-    assert.ok(!text.includes(phone.user.id) && !text.includes('kyle@email.com'), `${name} still knows them`);
+    for (const secret of [phone.user.id, 'kyle@email.com', '+919876543210', '1 Main Road']) {
+      assert.ok(!text.includes(secret), `${name} still knows ${secret}`);
+    }
   }
+  assert.equal((await server.db.query('SELECT 1 FROM orders')).rowCount, 1); // the order itself is kept
   for (const { accessToken, refreshToken } of [phone, tablet]) {
     assert.equal((await server.get('/me', accessToken)).status, 401);
     assert.equal((await server.post('/auth/token/refresh', { refreshToken })).status, 401);

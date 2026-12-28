@@ -11,6 +11,7 @@
     "db:stop": "node scripts/db.mjs stop",
     "db:migrate": "tsc && node dist/database/migrate.js",
     "db:samples": "tsc && node dist/catalog/add-samples.js",
+    "orders": "tsc && node dist/orders/shop.js",
     "mail:test": "tsc && node dist/mail/try.js",
     "db:open": "node scripts/db.mjs open",
     "predev": "npm run db:start && npm run db:migrate",

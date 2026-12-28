@@ -34,7 +34,8 @@ export type Offer = { code: string; title: string; saves: number; reason?: strin
 /** The choice of someone who wants no offer. */
 export const NO_COUPON = 'NONE';
 
-const dollars = (cents: number) => `$${cents % 100 ? (cents / 100).toFixed(2) : cents / 100}`;
+/** 2450 is "$24.50". */
+export const dollars = (cents: number) => `$${cents % 100 ? (cents / 100).toFixed(2) : cents / 100}`;
 
 export function makeBill(itemTotal: number, choice: string | null, hasOrdered: boolean) {
   const shipping = itemTotal > 0 ? SHIPPING : 0;

@@ -10,20 +10,15 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { removeCard, type SavedCard, useCards } from '@/features/checkout/cards';
-import { selectPayment, usePaymentChoice } from '@/features/checkout/payment';
 import { colors, radius, spacing, typography } from '@/theme/tokens';
 
 /** Saved cards, opened from Profile. No design: made in the same style. */
 export default function PaymentMethodsScreen() {
   const cards = useCards();
-  const choice = usePaymentChoice();
   const [toRemove, setToRemove] = useState<SavedCard>();
 
   const remove = () => {
-    if (toRemove) {
-      removeCard(toRemove.id);
-      if (choice === toRemove.id) selectPayment('');
-    }
+    if (toRemove) removeCard(toRemove.id);
     setToRemove(undefined);
   };
 

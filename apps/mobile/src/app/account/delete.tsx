@@ -85,7 +85,8 @@ export default function DeleteAccountScreen() {
             {ongoing === 1 ? '1 order is not finished' : `${ongoing} orders are not finished`}
           </Text>
           <Text style={styles.warningText}>
-            You will not be able to track, cancel or return anything in the app after deleting your account.
+            We will still deliver them, but you will not be able to track, cancel or return anything in the app after
+            deleting your account.
           </Text>
         </View>
       )}

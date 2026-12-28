@@ -7,36 +7,47 @@ import { FormScreen } from '@/components/FormScreen';
 import { OptionSheet } from '@/components/OptionSheet';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Button } from '@/components/ui/Button';
-import { sizesInStock, useCatalog } from '@/features/catalog/catalog';
+import { cartIdOf, sizesInStock, useCatalog } from '@/features/catalog/catalog';
 import { AddressText } from '@/features/checkout/AddressText';
 import { ItemCard } from '@/features/orders/ItemCard';
 import {
   cancelOrder,
+  type CancelReason,
+  cancelReasons,
   canCancel,
   canSendBack,
   type Order,
   requestExchange,
   requestReturn,
+  type ReturnReason,
+  returnReasons,
   useOrders,
 } from '@/features/orders/orders';
+import { OrdersGate } from '@/features/orders/OrdersGate';
 import { Timeline } from '@/features/orders/Timeline';
 import { useOwnReview } from '@/features/reviews/reviews';
 import { colors, fonts, spacing, typography } from '@/theme/tokens';
 import { formatDate, formatWeekday } from '@/utils/date';
-
-const CANCEL_REASONS = ['I changed my mind', 'I found a better price', 'It takes too long', 'I ordered by mistake'];
-const RETURN_REASONS = ['Does not fit', 'Not as described', 'Damaged or faulty', 'I changed my mind'];
+import { money } from '@/utils/money';
 
 /** Track one order (screen TRK-01), and cancel, exchange or return it. */
 export default function TrackOrderScreen() {
+  return (
+    <OrdersGate title="Track order" fallback="/orders">
+      <TrackOrder />
+    </OrdersGate>
+  );
+}
+
+function TrackOrder() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { getProduct } = useCatalog();
   const order = useOrders().find((item) => item.id === id);
-  const product = order && getProduct(order.productId);
+  const product = order && getProduct(order.productId); // missing when it is no longer for sale
   const reviewed = !!useOwnReview(order?.productId ?? '');
   const [sheet, setSheet] = useState<'cancel' | 'exchange' | 'return'>();
 
-  if (!order || !product) {
+  if (!order) {
     return (
       <FormScreen header={<ScreenHeader title="Track order" fallback="/orders" />}>
         <EmptyState title="Order not found" message="Open Your orders to see all your orders." />
@@ -44,11 +55,11 @@ export default function TrackOrderScreen() {
     );
   }
 
-  const otherSizes = sizesInStock(product).filter((size) => size !== order.size);
+  const otherSizes = product ? sizesInStock(product).filter((size) => size !== order.size) : [];
   const openRequest = () => router.push({ pathname: '/request/[id]', params: { id } });
 
   const cancel = async (reason: string) => {
-    await cancelOrder(id, reason);
+    await cancelOrder(id, reason as CancelReason);
     setSheet(undefined);
   };
   const sendBack = async (send: Promise<void>) => {
@@ -65,8 +76,15 @@ export default function TrackOrderScreen() {
       <Text style={styles.number}>
         Order <Text style={styles.bold}>#{order.number}</Text>
       </Text>
+      {order.status !== 'CANCELLED' && (
+        <Text style={styles.number}>
+          {order.status === 'DELIVERED' ? 'Paid in cash: ' : 'To pay in cash: '}
+          <Text style={styles.bold}>{money(order.parcel.toPay)}</Text>
+          {order.parcel.products > 1 && ` for all ${order.parcel.products} products in this order`}
+        </Text>
+      )}
       <View style={styles.item}>
-        <ItemCard product={product} size={order.size} quantity={order.quantity} />
+        <ItemCard order={order} />
       </View>
 
       <Timeline order={order} />
@@ -80,7 +98,7 @@ export default function TrackOrderScreen() {
         </>
       )}
 
-      {order.status === 'DELIVERED' && (
+      {product && order.status === 'DELIVERED' && (
         <Button
           title={reviewed ? 'Edit your review' : 'Review this product'}
           onPress={() => router.push({ pathname: '/reviews/write/[id]', params: { id: product.id } })}
@@ -110,30 +128,34 @@ export default function TrackOrderScreen() {
       {sheet === 'cancel' && (
         <OptionSheet
           title="Cancel this order?"
-          message="Tell us why. Anything you paid goes back the way you paid it."
-          options={CANCEL_REASONS}
+          message={
+            order.parcel.products > 1
+              ? 'Tell us why. Only this product is cancelled. The rest of your order still comes.'
+              : 'Tell us why. You do not have to pay anything.'
+          }
+          options={Object.keys(cancelReasons)}
           confirmLabel="Cancel order"
           onConfirm={cancel}
           onClose={() => setSheet(undefined)}
         />
       )}
-      {sheet === 'exchange' && (
+      {product && sheet === 'exchange' && (
         <OptionSheet
           title="Exchange for another size"
           message={`You have size ${order.size}. Which size do you want instead?`}
           options={otherSizes}
           confirmLabel="Request exchange"
-          onConfirm={(size) => sendBack(requestExchange(id, size))}
+          onConfirm={(size) => sendBack(requestExchange(id, cartIdOf(product, size)))}
           onClose={() => setSheet(undefined)}
         />
       )}
       {sheet === 'return' && (
         <OptionSheet
           title="Return this item?"
-          message="Tell us why. We will pick it up from your delivery address."
-          options={RETURN_REASONS}
+          message={`Tell us why. We pick it up from your delivery address. After checking it, we give you ${money(order.refund)} back in cash.`}
+          options={Object.keys(returnReasons)}
           confirmLabel="Request return"
-          onConfirm={(reason) => sendBack(requestReturn(id, reason))}
+          onConfirm={(reason) => sendBack(requestReturn(id, reason as ReturnReason))}
           onClose={() => setSheet(undefined)}
         />
       )}

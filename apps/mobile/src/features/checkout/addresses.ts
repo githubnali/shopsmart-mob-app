@@ -37,8 +37,6 @@ export function useAddresses() {
   return { addresses, selected: addresses.find((address) => address.selected) };
 }
 
-export const getSelectedAddress = () => addressStore.get()?.find((address) => address.selected);
-
 const toServer = (details: AddressDetails) => ({ ...details, phone: CODE + details.phone });
 
 // These throw an ApiProblem with a message for the person.
@@ -50,7 +48,7 @@ export const selectAddress = (id: string) => addressStore.send('POST', `/${id}/s
 export const deleteAddress = (id: string) => addressStore.send('DELETE', `/${id}`);
 
 /** "Work 💼" */
-export const addressTitle = (address: Address) => (address.label === 'Work' ? 'Work 💼' : address.label);
+export const addressTitle = (address: Pick<Address, 'label'>) => (address.label === 'Work' ? 'Work 💼' : address.label);
 
-export const addressLines = (address: Address) =>
+export const addressLines = (address: Omit<Address, 'id' | 'selected'>) =>
   `${address.street} ${address.city} ${address.state}\n${address.country} - ${address.postalCode}`;

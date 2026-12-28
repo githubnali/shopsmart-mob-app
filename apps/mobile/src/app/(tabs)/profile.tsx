@@ -14,7 +14,7 @@ import { useUser } from '@/features/auth/session';
 import { addressStore, useAddresses } from '@/features/checkout/addresses';
 import { useCards } from '@/features/checkout/cards';
 import { MenuRow } from '@/features/profile/MenuRow';
-import { useOrders } from '@/features/orders/orders';
+import { orderStore, useOrders } from '@/features/orders/orders';
 import { CompactProfileHeader, ProfileHeader } from '@/features/profile/ProfileHeader';
 import { colors, fonts, spacing, typography } from '@/theme/tokens';
 
@@ -40,6 +40,7 @@ export default function ProfileScreen() {
   useFocusEffect(
     useCallback(() => {
       void addressStore.load();
+      void orderStore.load();
     }, []),
   );
 

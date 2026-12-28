@@ -19,15 +19,6 @@ export type Notice = {
 const store = createStore<Notice[]>(
   [
     {
-      id: 'n1',
-      category: 'SHIPMENTS',
-      title: 'Ready to deliver',
-      text: 'Your Skeleton print T-shirt has been picked and will be on its way soon.',
-      at: dayFromNow(0, 0, 15),
-      read: false,
-      link: { pathname: '/order/[id]', params: { id: 'o1' } },
-    },
-    {
       id: 'n2',
       category: 'SHOPPING',
       title: 'Save $5 on your first order',
@@ -35,24 +26,6 @@ const store = createStore<Notice[]>(
       at: dayFromNow(-1, 18),
       read: false,
       link: '/offers',
-    },
-    {
-      id: 'n3',
-      category: 'SHIPMENTS',
-      title: 'Exchange requested',
-      text: 'We will pick up your Skeleton print T-shirt and bring you size M.',
-      at: dayFromNow(-1, 10),
-      read: true,
-      link: { pathname: '/request/[id]', params: { id: 'o2' } },
-    },
-    {
-      id: 'n4',
-      category: 'SHIPMENTS',
-      title: 'Order delivered',
-      text: 'How do you like your Fashion style plain T-shirt? Leave a review.',
-      at: dayFromNow(-2, 19),
-      read: true,
-      link: { pathname: '/order/[id]', params: { id: 'o3' } },
     },
     {
       id: 'n5',

@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { HeaderIcons } from '@/components/HeaderIcons';
 import { OrderCard } from '@/features/orders/OrderCard';
 import { type Order, useOrders } from '@/features/orders/orders';
+import { OrdersGate } from '@/features/orders/OrdersGate';
 import { colors, fonts, spacing, typography } from '@/theme/tokens';
 
 type Section = { tab?: string; title: string; includes: (order: Order) => boolean };
@@ -28,6 +29,14 @@ const tabs = ['All', 'Placed', 'Delivered', 'Exchange', 'Return'];
 
 /** Your orders (screens ORD-01 and RET-01). */
 export default function OrdersScreen() {
+  return (
+    <OrdersGate title="Your orders">
+      <Orders />
+    </OrdersGate>
+  );
+}
+
+function Orders() {
   const insets = useSafeAreaInsets();
   const orders = useOrders();
   const [tab, setTab] = useState('All');
