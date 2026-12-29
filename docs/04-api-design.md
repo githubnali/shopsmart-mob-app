@@ -349,6 +349,10 @@ Errors: `422 IMAGE_UNREADABLE`, `422 NO_PRODUCT_DETECTED`, `413 IMAGE_TOO_LARGE`
 
 ### 3.8 Wishlist
 
+> **Built so far:** `GET /wishlist`, `PUT` and `DELETE /wishlist/{productId}`. Each gives `{items: [productId, ...]}`, the newest first,
+> with the product's name in the address as its id. The app has the rest from `GET /products`. At most 200 (`422 WISHLIST_FULL`).
+> "Move to cart" is `POST /cart/items` and then `DELETE`. Price alerts come later.
+
 | Method | Path | Screen |
 |---|---|---|
 | GET | `/wishlist?cursor` | Wishlist *(to design)* |

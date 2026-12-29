@@ -37,6 +37,8 @@ import { OrdersController } from './orders/orders.controller.js';
 import { OrdersService } from './orders/orders.service.js';
 import { ReturnsService } from './orders/returns.service.js';
 import { NoTexter, TerminalTexter, Texter } from './sms/texter.js';
+import { WishlistController } from './wishlist/wishlist.controller.js';
+import { WishlistService } from './wishlist/wishlist.service.js';
 
 /** The list of everything the server is made of. Each new feature is added here. */
 @Module({})
@@ -51,6 +53,7 @@ class AppModule {
         MeController,
         CatalogController,
         CartController,
+        WishlistController,
         AddressesController,
         OrdersController,
         AdminController,
@@ -65,6 +68,7 @@ class AppModule {
         ProfileService,
         CatalogService,
         CartService,
+        WishlistService,
         AddressesService,
         OrdersService,
         ReturnsService,

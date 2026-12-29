@@ -468,6 +468,8 @@ CREATE TABLE cms_content (                     -- About, Terms, Privacy, exchang
 
 ### 3.5 Wishlist, search history and visual search
 
+> **Built so far** (`migrations/0015_wishlist.sql`): `wishlist_items`, with an index on `product_id` instead of the one below.
+
 ```sql
 CREATE TABLE wishlist_items (
   user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,

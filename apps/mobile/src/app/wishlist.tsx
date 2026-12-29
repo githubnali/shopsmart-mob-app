@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { messageOf } from '@/api/client';
 import { EmptyState } from '@/components/EmptyState';
 import { FormScreen } from '@/components/FormScreen';
+import { LoadGate } from '@/components/LoadGate';
 import { OptionSheet } from '@/components/OptionSheet';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { showToast } from '@/components/Toast';
@@ -13,17 +14,24 @@ import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { addToCart } from '@/features/cart/cart';
 import { cartIdOf, loadCatalog, type Product, sizesInStock, useCatalog } from '@/features/catalog/catalog';
-import { toggleWishlist, useWishlist } from '@/features/wishlist/wishlist';
+import { setWish, useWishlist, wishlistStore } from '@/features/wishlist/wishlist';
 import { colors, fonts, radius, typography } from '@/theme/tokens';
 import { money } from '@/utils/money';
 
 /** Products marked with a heart. No design: made in the same style. */
 export default function WishlistScreen() {
+  return (
+    <LoadGate store={wishlistStore} title="Wishlist" failed="Your wishlist did not open">
+      <Wishlist />
+    </LoadGate>
+  );
+}
+
+function Wishlist() {
   const { getProduct } = useCatalog();
   const ids = useWishlist();
   const [choosing, setChoosing] = useState<Product>(); // the product that still needs a size
-  // The last one marked comes first.
-  const products = [...ids].reverse().flatMap((id) => getProduct(id) ?? []);
+  const products = ids.flatMap((id) => getProduct(id) ?? []);
 
   const [moving, setMoving] = useState<string>(); // the product on its way to the cart
 
@@ -33,7 +41,7 @@ export default function WishlistScreen() {
     setMoving(product.id);
     try {
       await addToCart(cartId);
-      toggleWishlist(product.id);
+      void setWish(product.id, false);
       showToast({ title: 'Moved to cart', message: size ? `${product.title}, size ${size}` : product.title });
     } catch (problem) {
       showToast({ title: 'Not moved to cart', message: messageOf(problem), tone: 'error' });
@@ -73,7 +81,7 @@ export default function WishlistScreen() {
                   <IconButton
                     icon={require('@/assets/images/icons/heart-filled.png')}
                     label={`Remove ${product.title} from wishlist`}
-                    onPress={() => toggleWishlist(product.id)}
+                    onPress={() => void setWish(product.id, false)}
                   />
                 </View>
                 <Button

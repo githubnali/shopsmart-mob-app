@@ -103,6 +103,7 @@ order, a cancelled product, and an exchange or return that is asked for or stopp
 - `src/sms/` sends text messages, or for now writes them in the terminal.
 - `src/catalog/` is what the shop sells: categories, products, sizes and stock. The photos are in `photos/`.
 - `src/cart/` is the cart: what is in it, whether we have enough, and the bill. Shipping, tax and offers are in `bill.ts`.
+- `src/wishlist/` is the products people marked with a heart.
 - `src/addresses/` is where people want their orders: up to 10 each, with one selected.
 - `src/orders/` is what people bought: placing an order, cancelling it, exchanges and returns (`returns.service.ts`), the command for the shop (`shop.ts`),
   and the emails about it (`letters.ts` is the text).
