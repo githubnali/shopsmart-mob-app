@@ -5,7 +5,7 @@ import { dollars } from '../cart/bill.js';
 import { ApiError } from '../common/api-error.js';
 import { loadEnvFile, readConfig } from '../config.js';
 import { transaction } from '../database/transaction.js';
-import { queueEmails } from './email-queue.js';
+import { tellAbout } from './email-queue.js';
 import { forgetAddresses, summarise } from './orders.service.js';
 import { moveRequest, openRequests, rejectRequest } from './returns-shop.js';
 
@@ -39,7 +39,7 @@ export const moveOrder = (pool: Pool, number: string, step: string, staffId?: st
     const left = await db.query('SELECT 1 FROM order_items WHERE order_id = $1 AND cancelled_at IS NULL', [order.id]);
     if (!left.rowCount) throw new ApiError(409, 'STEP_NOT_POSSIBLE', `${number} was cancelled.`);
     await db.query(`UPDATE orders SET ${column} = now() WHERE id = $1`, [order.id]);
-    await queueEmails(db, order.id, event); // the server sends it, as soon as it is running
+    await tellAbout(db, order.id, event); // the server sends it, as soon as it is running
     await addHistory(db, staffId, number, text);
     await forgetAddresses(db);
     return `${number} is now ${text}. The server emails the customer.`;
@@ -49,6 +49,7 @@ type OpenItem = {
   number: string;
   status: string;
   shipping: number;
+  paidOnline: boolean;
   address: string;
   sku: string;
   price: number;
@@ -61,7 +62,7 @@ type OpenItem = {
 /** The orders that still have to be delivered, oldest first, with what to pack and how much cash to collect. */
 export async function openOrders(pool: Pool): Promise<string[]> {
   const { rows } = await pool.query<OpenItem>(
-    `SELECT o.number, o.shipping_minor AS shipping,
+    `SELECT o.number, o.shipping_minor AS shipping, o.payment_method = 'ONLINE' AS "paidOnline",
             CASE WHEN o.out_for_delivery_at IS NOT NULL THEN 'out for delivery'
                  WHEN o.ready_at IS NOT NULL THEN 'ready to deliver' ELSE 'NEW' END AS status,
             concat_ws(', ', o.recipient, o.phone, o.street, o.city, o.state, o.postal_code, o.country) AS address,
@@ -73,9 +74,9 @@ export async function openOrders(pool: Pool): Promise<string[]> {
   );
   return [...new Set(rows.map((row) => row.number))].map((number) => {
     const items = rows.filter((row) => row.number === number);
-    const { status, address, shipping } = items[0]!;
+    const { status, address, shipping, paidOnline } = items[0]!;
     return [
-      `${number}  ${status}  collect ${dollars(summarise(shipping, items).total.amount)} in cash`,
+      `${number}  ${status}  ${paidOnline ? 'already paid, collect nothing' : `collect ${dollars(summarise(shipping, items).total.amount)} in cash`}`,
       `  to: ${address}`,
       ...items.map((item) => `  ${item.quantity} x ${item.sku}`),
     ].join('\n');

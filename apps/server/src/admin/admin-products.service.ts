@@ -8,6 +8,7 @@ import { CURRENCY, dollars } from '../cart/bill.js';
 import { photoPath } from '../catalog/catalog.service.js';
 import { ApiError } from '../common/api-error.js';
 import { transaction } from '../database/transaction.js';
+import { notifyAll } from '../notifications/notify.js';
 import type { ProductDetails } from './admin.schema.js';
 import { addHistory } from './history.js';
 import { Photos } from './photos.js';
@@ -87,6 +88,7 @@ export class AdminProductsService {
       const [after] = await readProducts(db, id);
       const changes = differences(before, after!);
       if (changes) await addHistory(db, staffId, after!.title, changes);
+      await tellWishers(db, before, after!);
       return { id };
     });
   }
@@ -116,6 +118,21 @@ export class AdminProductsService {
     }
     await writeSizes(db, id, details.sizes, before?.sizes ?? []);
   }
+}
+
+/** Good news for everyone who has it on their wishlist: it got cheaper, or it is back in stock. */
+async function tellWishers(db: PoolClient, before: Product, after: Product) {
+  if (before.status !== 'ACTIVE' || after.status !== 'ACTIVE') return;
+  const inStock = (product: Product) => product.sizes.some((size) => size.stock > 0);
+  const news =
+    inStock(after) && !inStock(before)
+      ? { title: 'Back in stock', text: `${after.title} from your wishlist is here again, for ${dollars(after.price)}.` }
+      : inStock(after) && after.price < before.price
+        ? { title: 'Now cheaper', text: `${after.title} from your wishlist is now ${dollars(after.price)} instead of ${dollars(before.price)}.` }
+        : undefined;
+  if (!news) return;
+  const { rows } = await db.query<{ user_id: string }>('SELECT user_id FROM wishlist_items WHERE product_id = $1', [after.id]);
+  await notifyAll(db, rows.map((row) => row.user_id), { category: 'WAITLISTED_DEALS', link: { kind: 'PRODUCT', id: after.slug }, ...news });
 }
 
 async function writeSizes(db: PoolClient, productId: string, wanted: ProductDetails['sizes'], existing: Size[]) {

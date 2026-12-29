@@ -9,7 +9,7 @@ import { createStore } from '@/utils/store';
  */
 export function createServerStore<Answer, Value>(address: string, read: (answer: Answer) => Value) {
   type State = { value?: Value; problem?: string };
-  const store = createStore<State>({}, {});
+  const store = createStore<State>({});
   /** Requests go one after another, so an older answer can never replace a newer one. */
   let last: Promise<unknown> = Promise.resolve();
 

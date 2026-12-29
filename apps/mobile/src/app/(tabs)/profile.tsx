@@ -13,7 +13,7 @@ import { signOut } from '@/features/auth/authApi';
 import { leaveApp } from '@/features/auth/enterApp';
 import { useUser } from '@/features/auth/session';
 import { addressStore, useAddresses } from '@/features/checkout/addresses';
-import { useCards } from '@/features/checkout/cards';
+import { paymentStore, usePaymentOptions } from '@/features/checkout/cards';
 import { MenuRow } from '@/features/profile/MenuRow';
 import { orderStore, useOrders } from '@/features/orders/orders';
 import { CompactProfileHeader, ProfileHeader } from '@/features/profile/ProfileHeader';
@@ -32,7 +32,7 @@ export default function ProfileScreen() {
   const user = useUser();
   const orderCount = useOrders().length;
   const { addresses } = useAddresses();
-  const cardCount = useCards().length;
+  const cardCount = usePaymentOptions().value?.cards.length;
   const [collapsed, setCollapsed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [askSignOut, setAskSignOut] = useState(false);
@@ -43,6 +43,7 @@ export default function ProfileScreen() {
       void refreshProfile();
       void addressStore.load();
       void orderStore.load();
+      void paymentStore.load();
     }, []),
   );
 

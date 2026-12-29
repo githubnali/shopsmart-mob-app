@@ -31,11 +31,18 @@ export const emailRule = z
   .max(254, EMAIL)
   .refine((email) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) && !hidden.test(email), EMAIL);
 
+/** An Indian mobile number. */
+const PHONE = 'Enter a valid 10-digit mobile number';
+export const phoneRule = z.string(PHONE).regex(/^\+91[6-9]\d{9}$/, PHONE);
+export const phoneSchema = z.object({ phone: phoneRule });
+
 export const signUpSchema = z.object({
   fullName: fullNameRule,
   email: emailRule,
   password: passwordRule,
   termsAccepted: z.literal(true, 'Please agree to the user agreement and privacy policy'),
+  /** From confirming a phone number first, see phone-login.service.ts. */
+  phoneToken: z.string().min(1).max(200).optional(),
 });
 
 export type SignUp = z.infer<typeof signUpSchema>;

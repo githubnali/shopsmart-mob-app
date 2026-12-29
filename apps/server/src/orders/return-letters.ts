@@ -1,6 +1,6 @@
 import { dollars } from '../cart/bill.js';
 import type { OrderEvent, Recipient } from './email-queue.js';
-import { day, goodbye, hello, type Letter, letter, type LetterOrder, name, place } from './letters.js';
+import { bankTime, day, goodbye, hello, type Letter, letter, type LetterOrder, name, place } from './letters.js';
 
 /** What the emails tell about an exchange or return, as it is at the moment of sending. */
 export type LetterRequest = {
@@ -30,6 +30,8 @@ export function writeReturnLetter(event: OrderEvent, to: Recipient, order: Lette
   const what = isReturn ? 'return' : 'exchange';
   const product = `${item.quantity} x ${name(item)}`;
   const money = dollars(request.refund);
+  /** "$17 back in cash" */
+  const back = `${money} back ${order.paidOnline ? 'the same way you paid' : 'in cash'}`;
   const stopped = request.withdrawnAt ?? request.rejectedAt;
   const toCustomer = (subject: string, ...parts: string[]) => letter(subject, [hello(order), ...parts, goodbye]);
 
@@ -44,7 +46,7 @@ export function writeReturnLetter(event: OrderEvent, to: Recipient, order: Lette
       `The customer wants to ${what} ${item.quantity} x ${item.sku} (${name(item)}) from order ${order.number}.`,
       isReturn ? `Reason: ${reasons[request.reason ?? '']}` : `New size: ${request.newSku}. It is already kept apart for this customer.`,
       `Pick it up at:\n${place(order)}`,
-      isReturn ? `If it is fine, give ${money} back in cash.` : 'If it is fine, send the new size.',
+      isReturn ? `If it is fine, give ${money} back${order.paidOnline ? ' with the next step: the server does it online' : ' in cash'}.` : 'If it is fine, send the new size.',
       `When the courier leaves, run: npm run orders -- ${request.number} pickup`,
     ]);
   }
@@ -56,7 +58,7 @@ export function writeReturnLetter(event: OrderEvent, to: Recipient, order: Lette
         `Your ${what} request for ${item.title}`,
         `We got your request to ${what} ${product} from order ${order.number}.`,
         isReturn
-          ? `We expect to pick it up on ${day(request.expectedAt)}. After we have checked it, we give you ${money} back in cash.`
+          ? `We expect to pick it up on ${day(request.expectedAt)}. After we have checked it, we give you ${back}.`
           : `We keep size ${request.newSize} apart for you, and expect to deliver it on ${day(request.expectedAt)}. We pick up the old one first.`,
         `We pick it up at:\n${place(order)}`,
         'Please pack it well, with everything that came with it. Did you change your mind? You can stop the request in the app until our courier leaves.',
@@ -69,7 +71,7 @@ export function writeReturnLetter(event: OrderEvent, to: Recipient, order: Lette
       return toCustomer(
         `We received ${item.title}`,
         `${product} is back with us. We will check it now.`,
-        isReturn ? `If everything is fine, you get ${money} back in cash.` : `If everything is fine, we send you size ${request.newSize}.`,
+        isReturn ? `If everything is fine, you get ${back}.` : `If everything is fine, we send you size ${request.newSize}.`,
       );
     case 'SENT':
       if (request.finishedAt) return undefined;
@@ -79,7 +81,12 @@ export function writeReturnLetter(event: OrderEvent, to: Recipient, order: Lette
       );
     case 'FINISHED':
       return isReturn
-        ? toCustomer(`You got ${money} back`, `We gave you ${money} back in cash for ${product}. Your return is finished.`, notRight)
+        ? toCustomer(
+            `You ${order.paidOnline ? 'get' : 'got'} ${money} back`,
+            `We gave you ${back} for ${product}. Your return is finished.`,
+            ...(order.paidOnline ? [bankTime] : []),
+            notRight,
+          )
         : toCustomer('Your exchange is finished', `Your ${item.title} in size ${request.newSize} was delivered. We hope it fits!`, notRight);
     case 'REJECTED':
       return toCustomer(

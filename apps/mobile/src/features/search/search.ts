@@ -82,11 +82,11 @@ export function getSuggestions(catalog: Catalog, typed: string): string[] {
     .slice(0, 6);
 }
 
-/** `photo` is set for a search with a photo. It is a file on this phone. */
-export type RecentSearch = { label: string; photo?: string };
+/** For a search with a photo: `photo` is a file on this phone, and `matches` are the ids of what was found. */
+export type RecentSearch = { label: string; photo?: string; matches?: string[] };
 
 const MAX_RECENT = 10;
-const recent = createStore<RecentSearch[]>([{ label: 'T-shirts' }, { label: 'Jackets' }, { label: 'Headphones' }], []);
+const recent = createStore<RecentSearch[]>([]);
 
 export const useRecentSearches = () => recent.useValue();
 export const clearRecentSearches = () => recent.set([]);

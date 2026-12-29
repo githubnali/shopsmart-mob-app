@@ -87,6 +87,7 @@ CREATE TYPE coupon_type        AS ENUM ('PERCENT','FLAT','FREE_SHIPPING');
 ### 3.1 Identity and account
 
 > **Built so far** (`migrations/0014_profile.sql`): `users.phone` instead of `phone_e164`, `recovery_phones` and `verification_challenges.payload`.
+> `migrations/0019_phone_and_google_login.sql`: `users.google_id` and `users.has_password` instead of a table of identities, `google_logins`, and codes without a user.
 > A number is only saved after its code, so there are no `verified_at` columns for phones.
 
 ```sql
@@ -469,6 +470,7 @@ CREATE TABLE cms_content (                     -- About, Terms, Privacy, exchang
 ### 3.5 Wishlist, search history and visual search
 
 > **Built so far** (`migrations/0015_wishlist.sql`): `wishlist_items`, with an index on `product_id` instead of the one below.
+> For photo search `photo_looks` (`migrations/0020_photo_search.sql`): numbers per photo file, compared in the server instead of with pgvector.
 
 ```sql
 CREATE TABLE wishlist_items (
@@ -726,6 +728,9 @@ CREATE TABLE shipment_events (                 -- raw carrier scans
 
 ### 3.8 Payments and refunds
 
+> **Built so far** (`migrations/0018_payments.sql`): `payments`, `refunds` and `payment_customers`, simpler than below. A payment comes
+> before its order. Card numbers and tokens are not in our database; the payment company keeps the cards.
+
 ```sql
 CREATE TABLE payment_methods (                 -- saved, tokenised instruments
   id                   uuid PRIMARY KEY,
@@ -820,7 +825,7 @@ CREATE TABLE idempotency_keys (
 
 > **Built so far:** `return_requests`, simpler than below, in `apps/server/migrations/0012_return_requests.sql`. As with orders,
 > the steps are times and there is no status column. Quantity, price and address are read from the order. There is no
-> `refunds` table yet, because refunds are only in cash.
+> `refunds` link here: money paid online goes back through `refunds` (§3.8), and cash by hand.
 
 ```sql
 CREATE TABLE return_requests (
@@ -876,6 +881,9 @@ CREATE TABLE reason_codes (                    -- cancel / return / exchange rea
 ```
 
 ### 3.10 Notifications, outbox, admin and audit
+
+> **Built so far** (`migrations/0016_reviews.sql`, `0017_notifications.sql`): `reviews`, `notifications`, and `muted_notifications` with only the kinds
+> that someone switched off.
 
 > **Built so far** (`migrations/0013_staff.sql`): instead of `admin_users`, `users.is_staff` says who may use the shop page,
 > and `shop_history` is the simple form of `audit_logs`: who, what, and the change in words.

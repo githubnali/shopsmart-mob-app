@@ -1,9 +1,8 @@
 import { z } from 'zod';
 
-import { emailRule, fullNameRule } from '../auth/signup.schema.js';
+import { emailRule, fullNameRule, phoneRule as phone } from '../auth/signup.schema.js';
 
 /** The rules for the Account screens, the same as in the app: apps/mobile/src/features/auth/validation.ts. */
-const phone = z.string('Enter a valid 10-digit mobile number').regex(/^\+91[6-9]\d{9}$/, 'Enter a valid 10-digit mobile number');
 const whose = 'Enter whose number this is';
 const name = z
   .string(whose)
@@ -13,11 +12,10 @@ const name = z
   .refine((value) => !/\p{Cc}/u.test(value), whose);
 
 export const nameSchema = z.object({ fullName: fullNameRule });
-export const phoneSchema = z.object({ phone });
-export const emailSchema = z.object({
-  email: emailRule,
-  password: z.string('Enter your password').min(1, 'Enter your password').max(128, 'Use at most 128 characters'),
-});
+const password = z.string('Enter your password').min(1, 'Enter your password').max(128, 'Use at most 128 characters');
+export const phoneSchema = z.object({ phone, password });
+export type NewPhone = z.infer<typeof phoneSchema>;
+export const emailSchema = z.object({ email: emailRule, password });
 export type NewEmail = z.infer<typeof emailSchema>;
 
 /** `id` is the recovery phone to change. Without it, a new one is added. */

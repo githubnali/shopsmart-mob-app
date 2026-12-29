@@ -35,7 +35,7 @@ export class AccountService {
     const result = await transaction(this.pool, async (db) => {
       const user = await this.login.lockUser(db, 'id', userId);
       if (!user) return { problem: notLoggedIn() };
-      const problem = await this.login.checkPassword(db, user, password, 'Incorrect password. Please try again.');
+      const problem = await this.login.askPassword(db, user, password);
       if (problem) return { problem }; // returned, not thrown: an error here would undo the counting of wrong tries
 
       await db.query('DELETE FROM users WHERE id = $1', [userId]);

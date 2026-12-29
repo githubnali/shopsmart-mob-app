@@ -8,7 +8,8 @@ import { LoginService } from '../auth/login.service.js';
 import { ApiError } from '../common/api-error.js';
 import { transaction } from '../database/transaction.js';
 import { Mailer } from '../mail/mailer.js';
-import type { Confirm, NewEmail, RecoveryDetails } from './profile.schema.js';
+import { notify } from '../notifications/notify.js';
+import type { Confirm, NewEmail, NewPhone, RecoveryDetails } from './profile.schema.js';
 import { type Profile, readProfile } from './read-profile.js';
 
 const MAX_RECOVERY_PHONES = 3;
@@ -50,7 +51,7 @@ export class ProfileService {
     const result = await transaction(this.pool, async (db) => {
       const user = await this.login.lockUser(db, 'id', userId);
       if (!user) return { problem: notLoggedIn() };
-      const problem = await this.login.checkPassword(db, user, password, 'Incorrect password. Please try again.');
+      const problem = await this.login.askPassword(db, user, password);
       if (problem) return { problem }; // returned, not thrown: an error here would undo the counting of wrong tries
       // Someone who signed up but never entered the code has not shown that the email is theirs.
       const { rowCount } = await db.query(
@@ -64,14 +65,21 @@ export class ProfileService {
     return this.codes.send(result.newCode);
   }
 
-  /** If another account has the number, we say so only after the code. Otherwise anyone could look up numbers here. */
-  async askPhone(userId: string, phone: string) {
-    const newCode = await transaction(this.pool, async (db) => {
-      await lock(db, userId);
+  /**
+   * Asks for the password too, because a phone number is enough to log in.
+   * If another account has the number, we say so only after the code. Otherwise anyone could look up numbers here.
+   */
+  async askPhone(userId: string, { phone, password }: NewPhone) {
+    const result = await transaction(this.pool, async (db) => {
+      const user = await this.login.lockUser(db, 'id', userId);
+      if (!user) return { problem: notLoggedIn() };
+      const problem = await this.login.askPassword(db, user, password);
+      if (problem) return { problem };
       await checkNotRecovery(db, userId, phone);
-      return this.codes.create(db, userId, phone, 'CHANGE_PHONE');
+      return { newCode: await this.codes.create(db, userId, phone, 'CHANGE_PHONE') };
     });
-    return this.codes.send(newCode);
+    if (!result.newCode) throw result.problem;
+    return this.codes.send(result.newCode);
   }
 
   async askRecoveryPhone(userId: string, { id, name, phone }: RecoveryDetails) {
@@ -94,7 +102,13 @@ export class ProfileService {
         challenge.user_id === userId && ['CHANGE_EMAIL', 'CHANGE_PHONE', 'RECOVERY_PHONE'].includes(challenge.purpose),
       async (db, challenge) => {
         const before = found(await readProfile(db, userId));
-        const what = await this.save(db, challenge);
+        const what = await this.save(db, userId, challenge);
+        await notify(db, userId, {
+          category: 'ACCOUNT_ALERTS',
+          title: 'Your account was changed',
+          text: `Your ${what}. If this was not you, change your password now.`,
+          link: { kind: 'ACCOUNT' },
+        });
         // To the old email, because the person who has the new one may be a thief.
         const notice: Notice = { to: before.email, subject: `Your Shopsmart ${what}`, what };
         return { profile: found(await readProfile(db, userId)), notice };
@@ -112,15 +126,13 @@ export class ProfileService {
   }
 
   /** Gives back what happened, for the email about it. */
-  private async save(db: PoolClient, { user_id: userId, purpose, destination, payload }: Challenge): Promise<string> {
+  private async save(db: PoolClient, userId: string, { purpose, destination, payload }: Challenge): Promise<string> {
     if (purpose === 'CHANGE_EMAIL') {
       await db.query(`DELETE FROM users WHERE email = $1 AND id <> $2 AND status = 'PENDING_VERIFICATION'`, [destination, userId]);
       await db
         .query('UPDATE users SET email = $2, email_verified_at = now(), updated_at = now() WHERE id = $1', [userId, destination])
         .catch(unlessTaken(emailTaken));
-      // Someone may still have a reset code in the old inbox.
-      await this.codes.cancelAll(db, userId, 'PASSWORD_RESET');
-      await db.query('UPDATE password_reset_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [userId]);
+      await this.stopResets(db, userId);
       return 'email address was changed';
     }
 
@@ -129,6 +141,7 @@ export class ProfileService {
       await db
         .query('UPDATE users SET phone = $2, updated_at = now() WHERE id = $1', [userId, destination])
         .catch(unlessTaken(phoneTaken));
+      await this.stopResets(db, userId);
       return 'phone number was changed';
     }
 
@@ -141,6 +154,12 @@ export class ProfileService {
       ]);
     }
     return `recovery phone was ${id ? 'changed' : 'added'}`;
+  }
+
+  /** Someone may still have a reset code in the old inbox, or on the old phone. */
+  private async stopResets(db: PoolClient, userId: string) {
+    await this.codes.cancelAll(db, userId, 'PASSWORD_RESET');
+    await db.query('UPDATE password_reset_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [userId]);
   }
 
   /** Changing only the name of a recovery phone needs no code. */

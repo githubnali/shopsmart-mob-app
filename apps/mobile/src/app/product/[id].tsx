@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { addToCart, useCartLines } from '@/features/cart/cart';
 import { cartIdOf, getSizes, loadCatalog, type Product, useCatalog } from '@/features/catalog/catalog';
-import { useRating } from '@/features/reviews/reviews';
+import { useReviews } from '@/features/reviews/reviews';
 import { toggleWishlist, useWishlist } from '@/features/wishlist/wishlist';
 import { colors, fonts, radius, spacing, typography } from '@/theme/tokens';
 import { money } from '@/utils/money';
@@ -37,7 +37,7 @@ export default function ProductScreen() {
 function ProductDetails({ product }: { product: Product }) {
   const sizes = getSizes(product);
   const liked = useWishlist().includes(product.id);
-  const rating = useRating(product);
+  const rating = useReviews(product.id).value?.rating;
   const lines = useCartLines();
   const [size, setSize] = useState<string>();
   const [showMore, setShowMore] = useState(false);
@@ -127,7 +127,7 @@ function ProductDetails({ product }: { product: Product }) {
       </View>
 
       <View style={styles.details}>
-        {rating && (
+        {rating ? (
           <Pressable
             accessibilityRole="button"
             hitSlop={8}
@@ -142,7 +142,7 @@ function ProductDetails({ product }: { product: Product }) {
               {rating.score} · {rating.count === 1 ? 'See 1 review' : `See all ${rating.count} reviews`}
             </Text>
           </Pressable>
-        )}
+        ) : null}
         <Text style={typography.h1}>{product.title}</Text>
         <Text style={styles.description}>{product.description}</Text>
         <Text style={styles.price}>{money(product.price)}</Text>

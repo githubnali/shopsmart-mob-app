@@ -36,7 +36,7 @@ export default function AccountScreen() {
   // The email first, because a wrong password or an email that is taken is best shown here.
   const contacts: Contact[] = [];
   if (emailChanged) contacts.push({ channel: 'email', value: email.trim(), password });
-  if (phone !== user.phone) contacts.push({ channel: 'phone', value: phone });
+  if (phone !== user.phone) contacts.push({ channel: 'phone', value: phone, password });
 
   const errors = {
     // Someone who signed up with an email may leave the phone empty.
@@ -49,7 +49,7 @@ export default function AccountScreen() {
     !errors.phone &&
     !errors.fullName &&
     !errors.email &&
-    (!emailChanged || !!password);
+    (contacts.length === 0 || !!password);
   const shownError = (field: Field) => (visited[field] ? errors[field] : undefined);
   const leave = (field: Field) => setVisited((v) => ({ ...v, [field]: true }));
 
@@ -117,7 +117,7 @@ export default function AccountScreen() {
           autoCorrect={false}
           maxLength={MAX_EMAIL}
         />
-        {emailChanged && (
+        {contacts.length > 0 && (
           <View>
             <TextField
               label="Current password"
@@ -128,7 +128,7 @@ export default function AccountScreen() {
               maxLength={128}
               autoComplete="current-password"
             />
-            <Text style={styles.why}>We ask for this because your email can be used to get into your account.</Text>
+            <Text style={styles.why}>We ask for this because your {emailChanged ? 'email' : 'phone number'} can be used to get into your account.</Text>
           </View>
         )}
       </View>

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { line } from '../auth/login.schema.js';
+import { slugSchema } from '../catalog/slug.schema.js';
 
 const COLORS = ['pink', 'purple', 'yellow', 'grey', 'blue', 'black', 'white', 'red', 'green', 'brown'] as const;
 
@@ -11,6 +12,24 @@ export const productIdSchema = z.uuid('This is not a product');
 export const orderStepSchema = z.object({ step: z.enum(['ready', 'out', 'delivered']) });
 export const requestStepSchema = z.object({ step: z.enum(['pickup', 'received', 'refunded', 'sent', 'delivered']) });
 export const rejectSchema = z.object({ reason: text('the reason', 200) });
+
+export const reviewIdSchema = z.uuid('This is not a review');
+
+/** Never ACCOUNT_ALERTS or SHIPMENTS: customers must be able to trust that those come from the server itself. */
+export const messageSchema = z.object({
+  category: z.enum(['SHOPPING', 'RECOMMENDATIONS', 'COMMUNITY'], 'Choose the kind of message'),
+  title: text('the title', 60),
+  text: text('the message', 200),
+  /** The page that opens when it is tapped. */
+  link: z
+    .discriminatedUnion('kind', [
+      z.object({ kind: z.literal('OFFERS') }),
+      z.object({ kind: z.literal('PRODUCT'), id: slugSchema }),
+      z.object({ kind: z.literal('CATEGORY'), id: slugSchema }),
+    ])
+    .nullable(),
+});
+export type Message = z.infer<typeof messageSchema>;
 
 export const listSchema = z.object({
   show: z.enum(['todo', 'finished']).default('todo'),

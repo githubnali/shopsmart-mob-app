@@ -2,11 +2,13 @@ import { Image, type ImageProps } from 'expo-image';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { messageOf } from '@/api/client';
 import { EmptyState } from '@/components/EmptyState';
 import { FormScreen } from '@/components/FormScreen';
+import { LoadGate } from '@/components/LoadGate';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import type { NotificationCategory } from '@/features/auth/session';
-import { markAllRead, markRead, type Notice, useNotices, useUnreadCount } from '@/features/inbox/inbox';
+import { showToast } from '@/components/Toast';
+import { inboxStore, markAllRead, markRead, type Notice, type NotificationCategory, useNotices, useUnreadCount } from '@/features/inbox/inbox';
 import { colors, fonts, radius, spacing, typography } from '@/theme/tokens';
 import { dayFromNow, formatTimeAndDay } from '@/utils/date';
 
@@ -21,6 +23,14 @@ const icons: Record<NotificationCategory, ImageProps['source']> = {
 
 /** Messages about orders, offers and the account, opened with the bell. No design: made in the same style. */
 export default function InboxScreen() {
+  return (
+    <LoadGate store={inboxStore} title="Notifications" failed="Your messages did not open">
+      <Inbox />
+    </LoadGate>
+  );
+}
+
+function Inbox() {
   const notices = useNotices();
   const unread = useUnreadCount();
   const midnight = dayFromNow(0, 0);
@@ -29,6 +39,8 @@ export default function InboxScreen() {
     { title: 'Earlier', items: notices.filter((notice) => notice.at < midnight) },
   ].filter((group) => group.items.length > 0);
 
+  const readAll = () =>
+    markAllRead().catch((problem) => showToast({ title: 'Could not save', message: messageOf(problem), tone: 'error' }));
   const settings = () => router.push('/notifications');
 
   if (notices.length === 0) {
@@ -47,7 +59,7 @@ export default function InboxScreen() {
     <FormScreen header={<ScreenHeader title="Notifications" />}>
       <View style={styles.actions}>
         {unread > 0 ? (
-          <Link title="Mark all as read" onPress={markAllRead} />
+          <Link title="Mark all as read" onPress={readAll} />
         ) : (
           <Text style={styles.upToDate}>You are up to date</Text>
         )}
@@ -77,7 +89,7 @@ function Link({ title, onPress }: { title: string; onPress: () => void }) {
 
 function Row({ notice }: { notice: Notice }) {
   const open = () => {
-    markRead(notice.id);
+    if (!notice.read) markRead(notice.id);
     if (notice.link) router.push(notice.link);
   };
 

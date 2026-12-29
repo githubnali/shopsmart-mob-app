@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { photoAddress } from '@/api/client';
 import { loadCart } from '@/features/cart/cart';
 import { type Address, addressLines, addressTitle } from '@/features/checkout/addresses';
-import { notify } from '@/features/inbox/inbox';
+import { inboxStore } from '@/features/inbox/inbox';
 import { money } from '@/utils/money';
 import { createServerStore } from '@/utils/serverStore';
 
@@ -32,10 +32,12 @@ export type Order = {
   arrivesAt: number;
   /** A copy, so editing a saved address later does not change old orders. */
   deliverTo: { label: string; title: string; lines: string };
+  /** Then there is nothing to pay at the door, and money goes back the same way. */
+  paidOnline: boolean;
   parcel: {
     /** Made up by the app when ordering. */
     key: string;
-    /** In cash, for everything in the parcel that is not cancelled, in dollars. */
+    /** For everything in the parcel that is not cancelled, in dollars. */
     toPay: number;
     /** How many products in it are not cancelled. */
     products: number;
@@ -57,6 +59,7 @@ export type SendBack = {
   expectedAt: number;
   newSize?: string;
   refund: number;
+  paidOnline: boolean;
   /** Why the shop did not accept it. */
   rejectReason?: string;
 };
@@ -72,6 +75,7 @@ export const stepOrder = Object.keys(orderSteps) as OrderStep[];
 type ServerOrder = {
   number: string;
   orderKey: string;
+  paymentMethod: 'COD' | 'ONLINE';
   address: Omit<Address, 'id' | 'selected'>;
   placedAt: string;
   readyAt: string | null;
@@ -108,7 +112,7 @@ type ServerRequest = {
   rejectReason: string | null;
 };
 
-function toRequest(request: ServerRequest, refund: number): SendBack {
+function toRequest(request: ServerRequest, refund: number, paidOnline: boolean): SendBack {
   const status =
     (request.rejectedAt && 'REJECTED') ||
     (request.finishedAt && 'FINISHED') ||
@@ -123,6 +127,7 @@ function toRequest(request: ServerRequest, refund: number): SendBack {
     expectedAt: Date.parse(request.expectedAt),
     newSize: request.newSize ?? undefined,
     refund,
+    paidOnline,
     rejectReason: request.rejectReason ?? undefined,
   };
 }
@@ -140,6 +145,7 @@ function toOrders({ number, orderKey, address, arrivesAt, items, summary, ...ord
   const times = timesUntil(null);
   const status = stepOrder.findLast((step) => times[step]) ?? 'PLACED';
   const deliverTo = { label: address.label, title: addressTitle(address), lines: addressLines(address) };
+  const paidOnline = order.paymentMethod === 'ONLINE';
   const products = items.filter((item) => !item.cancelledAt).length;
 
   return items.map(({ id, productId, title, size, photo, quantity, cancelledAt, refund, returnUntil, request }) => ({
@@ -154,10 +160,11 @@ function toOrders({ number, orderKey, address, arrivesAt, items, summary, ...ord
     times: timesUntil(cancelledAt),
     arrivesAt: Date.parse(arrivesAt),
     deliverTo,
+    paidOnline,
     parcel: { key: orderKey, toPay: summary.total.amount / 100, products },
     refund: refund.amount / 100,
     returnUntil: returnUntil ? Date.parse(returnUntil) : undefined,
-    request: request ? toRequest(request, refund.amount / 100) : undefined,
+    request: request ? toRequest(request, refund.amount / 100, paidOnline) : undefined,
   }));
 }
 
@@ -191,14 +198,8 @@ export async function placeOrder(orderKey: string, addressId: string, toPay: num
     expectedTotal: { amount: Math.round(toPay * 100), currency: 'USD' },
   });
   void loadCart(); // the server has emptied it
-  const number = orders.find((order) => order.parcel.key === orderKey)?.number ?? '';
-  notify({
-    category: 'SHIPMENTS',
-    title: 'Order placed',
-    text: `We have your order #${number}. We will tell you when it is on the way.`,
-    link: '/orders',
-  });
-  return number;
+  void inboxStore.load(); // there is a message about it
+  return orders.find((order) => order.parcel.key === orderKey)?.number ?? '';
 }
 
 /** An order can be cancelled only until it leaves for delivery. */
@@ -221,12 +222,7 @@ export type CancelReason = keyof typeof cancelReasons;
 /** Cancels one product. Throws an ApiProblem with a message for the person. */
 export async function cancelOrder(id: string, reason: CancelReason): Promise<void> {
   await orderStore.send('POST', `/items/${id}/cancel`, { reason: cancelReasons[reason] });
-  notify({
-    category: 'SHIPMENTS',
-    title: 'Order cancelled',
-    text: 'You do not have to pay for it.',
-    link: { pathname: '/order/[id]', params: { id } },
-  });
+  void inboxStore.load(); // there is a message about it
 }
 
 /** Possible for some days after delivery. The server decides how many. */
@@ -253,8 +249,12 @@ export async function keepItem(id: string): Promise<void> {
   await orderStore.send('POST', `/items/${id}/keep`, {});
 }
 
+/** "We give you $17 back …" */
+export const backHow = (paidOnline: boolean) => (paidOnline ? 'the same way you paid' : 'in cash');
+export const bankTime = 'Your bank can need 5 to 10 days to show it.';
+
 /** What the screens say about how far an exchange or return is. */
-export function requestText({ type, status, newSize, refund, rejectReason }: SendBack): { title: string; text: string } {
+export function requestText({ type, status, newSize, refund, paidOnline, rejectReason }: SendBack): { title: string; text: string } {
   const isReturn = type === 'RETURN';
   switch (status) {
     case 'REQUESTED':
@@ -265,14 +265,14 @@ export function requestText({ type, status, newSize, refund, rejectReason }: Sen
       return {
         title: 'We have your item',
         text: isReturn
-          ? `We are checking it. Then you get ${money(refund)} back in cash.`
+          ? `We are checking it. Then you get ${money(refund)} back ${backHow(paidOnline)}.`
           : `We are checking it. Then we send you size ${newSize}.`,
       };
     case 'SENT':
       return { title: 'New size on its way', text: `Size ${newSize} is out for delivery. You do not have to pay anything.` };
     case 'FINISHED':
       return isReturn
-        ? { title: 'Money returned', text: `You got ${money(refund)} back in cash.` }
+        ? { title: 'Money returned', text: paidOnline ? `We sent ${money(refund)} back. ${bankTime}` : `You got ${money(refund)} back in cash.` }
         : { title: 'Exchanged', text: `Your new size ${newSize} was delivered.` };
     case 'REJECTED':
       return { title: 'Not accepted', text: rejectReason ?? '' };

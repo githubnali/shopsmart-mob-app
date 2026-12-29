@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, type TextInputInstance, View } from 'react-native';
 
@@ -11,13 +11,16 @@ import { TextField } from '@/components/ui/TextField';
 import { AuthHeader } from '@/features/auth/AuthHeader';
 import { signUp } from '@/features/auth/authApi';
 import { SocialButtons } from '@/features/auth/SocialButtons';
+import { TermsLinks } from '@/features/auth/TermsLinks';
 import { checkEmail, checkFullName, checkPassword } from '@/features/auth/validation';
 import { colors, typography } from '@/theme/tokens';
+import { formatPhone } from '@/utils/phone';
 
 type Field = 'fullName' | 'email' | 'password';
 
-/** Sign-up form (screens AUTH-01..03). On success it opens the code screen. */
+/** Sign-up form (screens AUTH-01..03). On success it opens the code screen. `phoneToken` proves the phone number. */
 export default function SignupScreen() {
+  const { phone, phoneToken } = useLocalSearchParams<{ phone?: string; phoneToken?: string }>();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -48,7 +51,7 @@ export default function SignupScreen() {
     setSubmitting(true);
     setSubmitError('');
     try {
-      const { challengeId } = await signUp({ fullName: fullName.trim(), email: email.trim(), password });
+      const { challengeId } = await signUp({ fullName: fullName.trim(), email: email.trim(), password, phoneToken });
       router.push({ pathname: '/verify', params: { email: email.trim(), challengeId } });
     } catch (error) {
       setSubmitError(messageOf(error));
@@ -67,7 +70,13 @@ export default function SignupScreen() {
           <PromptLink prompt="Already have an account?" link="Sign in" onPress={() => router.replace('/login')} />
         </View>
       }>
-      <SocialButtons action="Signup" />
+      {phone && phoneToken ? (
+        <Text style={styles.confirmed}>
+          Your number +91 {formatPhone(phone)} is confirmed. It has no account yet, so tell us a little more.
+        </Text>
+      ) : (
+        <SocialButtons action="Signup" />
+      )}
 
       <View style={styles.fields}>
         <TextField
@@ -124,14 +133,7 @@ export default function SignupScreen() {
         label="I agree to the user agreement and privacy policy"
         invalid={!!termsError}>
         <Text style={styles.terms}>
-          By clicking this you agree to the user{' '}
-          <Text style={styles.link} accessibilityRole="link" onPress={() => router.push({ pathname: '/legal/[page]', params: { page: 'agreement' } })}>
-            agreement
-          </Text>{' '}
-          and{' '}
-          <Text style={styles.link} accessibilityRole="link" onPress={() => router.push({ pathname: '/legal/[page]', params: { page: 'privacy' } })}>
-            privacy policy
-          </Text>
+          By clicking this you agree to the user <TermsLinks />
         </Text>
         {!!termsError && (
           <Text style={styles.error} accessibilityLiveRegion="polite">
@@ -146,7 +148,7 @@ export default function SignupScreen() {
 const styles = StyleSheet.create({
   fields: { gap: 21, marginBottom: 20 },
   terms: { ...typography.body, color: colors.textMuted },
-  link: { textDecorationLine: 'underline' },
+  confirmed: { ...typography.body, color: colors.textSecondary, marginTop: 12, marginBottom: 20 },
   error: { ...typography.caption, color: colors.danger, marginTop: 4 },
   footer: { gap: 17 },
 });

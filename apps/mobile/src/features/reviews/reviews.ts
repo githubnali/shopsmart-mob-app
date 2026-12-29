@@ -1,48 +1,68 @@
-import { getUser } from '@/features/auth/session';
-import type { Product } from '@/features/catalog/catalog';
-import { dayFromNow } from '@/utils/date';
+import { useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
+
+import { call, messageOf } from '@/api/client';
+import { getLoginNumber } from '@/features/auth/session';
 import { createStore } from '@/utils/store';
 
-/** TEST STAND-IN for reviews (/v1/products/{id}/reviews). The names and texts are made up. */
+/** What buyers think of a product, on the server (/v1/products/{id}/reviews). */
 export type Review = { id: string; name: string; stars: number; text: string; at: number };
-
-const sampleReviews: Record<string, Review[]> = {
-  'fashion-style-plain-t-shirt': [
-    { id: 'r1', name: 'Maya R.', stars: 5, text: 'Very soft and the fit is just right. I bought a second one.', at: dayFromNow(-3, 12) },
-    { id: 'r2', name: 'Daniel K.', stars: 4, text: 'Good quality for the price. It came a day early.', at: dayFromNow(-9, 12) },
-    { id: 'r3', name: 'Sofia L.', stars: 3, text: 'Nice T-shirt, but it is a little long on me. Think about one size smaller.', at: dayFromNow(-16, 12) },
-    { id: 'r4', name: 'Arjun P.', stars: 4, text: 'Simple and comfortable. It kept its shape after washing.', at: dayFromNow(-24, 12) },
-    { id: 'r5', name: 'Emma W.', stars: 2, text: 'The cotton is thinner than I expected.', at: dayFromNow(-31, 12) },
-  ],
+export type ProductReviews = {
+  /** Average, number of ratings and ratings per star (5 first). Missing when nobody has rated it. */
+  rating?: { score: number; count: number; spread: number[] };
+  /** The review of the person who is logged in. `hidden`: the shop does not show it to others. */
+  mine?: Review & { hidden: boolean };
+  /** Of other people. */
+  others: Review[];
 };
 
-/** How the 174 ratings in the design could be spread, from 5 stars down to 1. They average 3.5. */
-const sampleSpread: Record<string, number[]> = { 'fashion-style-plain-t-shirt': [48, 50, 36, 21, 19] };
+type ServerReview = Omit<Review, 'at'> & { at: string };
+type Answer = {
+  rating: ProductReviews['rating'] | null;
+  mine: (ServerReview & { hidden: boolean }) | null;
+  items: ServerReview[];
+};
 
-/** The reviews this person has written, by product. */
-const own = createStore<Record<string, Review>>({}, {});
+type State = Record<string, { value?: ProductReviews; problem?: string }>;
+const store = createStore<State>({});
+const setState = (productId: string, next: State[string]) => store.set({ ...store.get(), [productId]: next });
 
-export const useOwnReview = (productId: string): Review | undefined => own.useValue()[productId];
+const read = ({ rating, mine, items }: Answer): ProductReviews => ({
+  rating: rating ?? undefined,
+  mine: mine ? { ...mine, at: Date.parse(mine.at) } : undefined,
+  others: items.map((item) => ({ ...item, at: Date.parse(item.at) })),
+});
 
-export function useReviews(productId: string): Review[] {
-  const mine = useOwnReview(productId);
-  return [...(mine ? [mine] : []), ...(sampleReviews[productId] ?? [])];
+async function send(method: string, productId: string, body?: object) {
+  const login = getLoginNumber();
+  const value = read(await call<Answer>(method, `/products/${productId}/reviews`, body));
+  if (login === getLoginNumber()) setState(productId, { value }); // not when someone else logged in meanwhile
 }
 
-/** Average, number of ratings and ratings per star (5 first). Undefined when nobody has rated it. */
-export function useRating(product: Product) {
-  const mine = useOwnReview(product.id);
-  const spread = [...(sampleSpread[product.id] ?? [0, 0, 0, 0, 0])];
-  if (mine) spread[5 - mine.stars]++;
-  const count = spread.reduce((sum, number) => sum + number, 0);
-  if (count === 0) return undefined;
-  const total = spread.reduce((sum, number, index) => sum + number * (5 - index), 0);
-  return { score: Math.round((total / count) * 10) / 10, count, spread };
+/** Gets the newest reviews. Never throws. */
+export async function loadReviews(productId: string) {
+  const login = getLoginNumber();
+  if (store.get()[productId]?.problem) setState(productId, {}); // trying again
+  try {
+    await send('GET', productId);
+  } catch (error) {
+    // What we got a moment ago stays on the screen.
+    if (login === getLoginNumber() && !store.get()[productId]?.value) setState(productId, { problem: messageOf(error) });
+  }
 }
 
-export async function saveReview(productId: string, stars: number, text: string): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 600));
-  const [first, last] = getUser().fullName.split(/\s+/);
-  const name = last ? `${first} ${last[0]}.` : first; // other people see only the first letter of the last name
-  own.set({ ...own.get(), [productId]: { id: 'mine', name, stars, text: text.trim(), at: Date.now() } });
+const nothing: State[string] = {};
+
+/** The reviews of a product. Gets the newest version each time the page opens. */
+export function useReviews(productId?: string): State[string] {
+  useFocusEffect(
+    useCallback(() => {
+      if (productId) void loadReviews(productId);
+    }, [productId]),
+  );
+  return store.useValue()[productId ?? ''] ?? nothing;
 }
+
+/** These throw an ApiProblem with a message for the person. */
+export const saveReview = (productId: string, stars: number, text: string) => send('PUT', productId, { stars, text: text.trim() });
+export const deleteReview = (productId: string) => send('DELETE', productId);

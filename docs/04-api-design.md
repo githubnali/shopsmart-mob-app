@@ -62,6 +62,18 @@
 
 ### 3.2 Auth
 
+> **Built so far:** signing up, logging in and passwords as below. New since then:
+>
+> | Endpoint | What it does |
+> |---|---|
+> | `POST /auth/phone` `{phone}` | `202` and a 6-digit code by SMS. The same answer whether or not there is an account |
+> | `POST /auth/otp/verify` | For that code: a login, or `{phoneToken}` when the number is new. `POST /auth/signup` accepts the token |
+> | `POST /auth/google/start` `{returnTo}` | `{url, secret}`. The app opens `url`. `503 GOOGLE_NOT_SET_UP` without settings |
+> | `GET /auth/google/callback` | Google sends the browser here, and it goes on to `returnTo` with a code |
+> | `POST /auth/google/finish` `{secret, code}` | A login. `409 GOOGLE_NOT_LINKED` when the email has an account that Google cannot vouch for |
+>
+> `identifier` in login and forgot password is an email or a phone number.
+
 | Method | Path | Auth | Screen | Description |
 |---|---|---|---|---|
 | POST | `/auth/signup` | 🔓 | AUTH-01..03 | Email sign-up. Sends the email OTP. |
@@ -139,7 +151,7 @@ Errors: `409 EMAIL_TAKEN` (when the existing account is unverified, the server r
 > |---|---|
 > | `GET /me`, `PATCH /me` `{fullName}` | Reads the profile, changes the name |
 > | `POST /me/email` `{email, password}` | `202` and a code to the new email. Needs the password. `409 EMAIL_TAKEN` |
-> | `POST /me/phone` `{phone}` | `202` and a code to the new number |
+> | `POST /me/phone` `{phone, password}` | `202` and a code to the new number. Needs the password, because a phone number can log in |
 > | `POST /me/recovery-phones` `{id?, name, phone}` | `202` and a code. With `id` it changes that one. `409 PHONE_IN_USE`, `422 TOO_MANY_RECOVERY_PHONES` (3) |
 > | `POST /me/confirm` `{challengeId, code}` | Saves what the code was for. `409 PHONE_TAKEN` is only told here, after the code |
 > | `PATCH`, `DELETE /me/recovery-phones/{id}` | Changes only the name, or removes it. No code needed |
@@ -172,6 +184,8 @@ Errors: `409 EMAIL_TAKEN` (when the existing account is unverified, the server r
   "isFirstPurchase": false, "createdAt": "2026-01-10T…Z"
 }
 ```
+
+> Someone who signed up with Google has no password yet. What needs one then gives `403 NO_PASSWORD`; they choose one with "forgot password".
 
 ### 3.4 Addresses
 
@@ -309,7 +323,16 @@ The section list is server-driven, so new section types can be added without an 
 }
 ```
 
+### 3.6a Reviews
+
+> **Built so far:** `GET`, `PUT` `{stars, text}` and `DELETE /products/{productId}/reviews`. Each gives `{rating, mine, items}`.
+> Only after delivery (`403 NOT_BOUGHT`), one for each person and product, with a short name such as "Kyle G.".
+> The shop hides one with `POST /admin/reviews/{id}/hide`, and sends messages with `POST /admin/messages`.
+
 ### 3.7 Search
+
+> **Built so far:** `POST /search/photo` with a JPEG as base64 text gives `{items: [productId, ...]}`, the most alike first, at most 20.
+> `503 PHOTO_SEARCH_NOT_READY` without the model, `422 NOT_A_PHOTO`. The photo is not kept. Searching with words happens in the app.
 
 | Method | Path | Auth | Screen |
 |---|---|---|---|
@@ -351,7 +374,7 @@ Errors: `422 IMAGE_UNREADABLE`, `422 NO_PRODUCT_DETECTED`, `413 IMAGE_TOO_LARGE`
 
 > **Built so far:** `GET /wishlist`, `PUT` and `DELETE /wishlist/{productId}`. Each gives `{items: [productId, ...]}`, the newest first,
 > with the product's name in the address as its id. The app has the rest from `GET /products`. At most 200 (`422 WISHLIST_FULL`).
-> "Move to cart" is `POST /cart/items` and then `DELETE`. Price alerts come later.
+> "Move to cart" is `POST /cart/items` and then `DELETE`. A lower price or new stock gives a message behind the bell (§3.13).
 
 | Method | Path | Screen |
 |---|---|---|
@@ -422,10 +445,22 @@ Every cart mutation returns the **full cart**:
 | DELETE | `/me/payment-methods/{id}` | Remove | |
 | POST | `/webhooks/payments/{provider}` | (gateway → server) | Signature verified; deduplicated by event id |
 
-> **Built so far:** `POST /orders` instead of `POST /checkout/orders`, only for cash on delivery. The key is `orderKey` in the
+> **Built so far:** `POST /orders` instead of `POST /checkout/orders`, for cash on delivery; paying online is below. The key is `orderKey` in the
 > body instead of a header, and is kept forever: the same key again gives the same order. There is no `cartId`, because
 > everyone has one cart. The answer is the whole list of orders (§3.11). Refusals: `CART_EMPTY`, `OUT_OF_STOCK`,
 > `PRICE_CHANGED` (422) and `ADDRESS_NOT_FOUND` (404).
+>
+> Paying online: the order is made after the payment, not before.
+>
+> | Endpoint | What it does |
+> |---|---|
+> | `GET /payments` | `{online, practice, cards: [{id, brand, last4, expiry}]}` |
+> | `POST /payments` `{orderKey, addressId, expectedTotal}` | `{id, page, status, orderNumber, problem}`. The app opens `page` (after the server's address) in the browser |
+> | `GET /payments/{id}` | The same. The app asks every 2 seconds. `status` is `WAITING`, `ORDERED`, `NO_ORDER` (paid, and the money goes back) or `EXPIRED` (30 minutes) |
+> | `DELETE /payments/cards/{id}` | Removes a saved card. Gives the same as `GET /payments` |
+> | `GET /pay/{key}` | The payment page itself, without a login. The key is a long secret |
+>
+> There are no webhooks: the server asks the payment company itself, also in the background for about two days.
 
 `POST /checkout/orders`:
 ```json
@@ -510,7 +545,7 @@ The app shows buttons only from `actions`. This fixes the design defect D8, wher
 > `{reason: DOES_NOT_FIT|NOT_AS_DESCRIBED|FAULTY|CHANGED_MIND}`, `.../exchange` `{variantId}` and `.../keep` (stop it, until the
 > courier leaves). The answer is the whole list of orders, where each item has `refund`, `returnUntil` and `request`. Refusals:
 > `NOT_DELIVERED`, `RETURN_TOO_LATE`, `REQUEST_EXISTS`, `REQUEST_NOT_CANCELLABLE` (409) and `OUT_OF_STOCK` (422). Always the
-> whole quantity, no photos, picked up at the address of the order, and refunds only in cash.
+> whole quantity, no photos, picked up at the address of the order. The refund goes back the way it was paid.
 
 | Method | Path | Screen |
 |---|---|---|
@@ -536,6 +571,9 @@ The app shows buttons only from `actions`. This fixes the design defect D8, wher
 ```
 
 ### 3.13 Notifications
+
+> **Built so far:** `GET /notifications` gives `{items, choices}`; `POST /notifications/read` `{ids}` or `{all: true}`; and
+> `PUT /notifications/choices/{category}` `{on}`. Only messages inside the app: nothing appears on a locked phone yet.
 
 | Method | Path | Screen |
 |---|---|---|

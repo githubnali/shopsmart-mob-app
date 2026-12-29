@@ -10,6 +10,7 @@ import {
   emailSchema,
   nameSchema,
   type NewEmail,
+  type NewPhone,
   phoneSchema,
   type RecoveryDetails,
   recoveryIdSchema,
@@ -48,8 +49,8 @@ export class MeController {
 
   @Post('phone')
   @HttpCode(202)
-  askPhone(@CurrentLogin() { userId }: Login, @Body(new Validate(phoneSchema)) { phone }: { phone: string }) {
-    return this.profile.askPhone(userId, phone);
+  askPhone(@CurrentLogin() { userId }: Login, @Body(new Validate(phoneSchema)) details: NewPhone) {
+    return this.profile.askPhone(userId, details);
   }
 
   @Post('recovery-phones')

@@ -10,8 +10,9 @@ import { readCart } from '../cart/cart.service.js';
 import { photoPath } from '../catalog/catalog.service.js';
 import { ApiError } from '../common/api-error.js';
 import { transaction } from '../database/transaction.js';
-import { queueEmails } from './email-queue.js';
-import type { CancelItem, PlaceOrder } from './order.schema.js';
+import { queueRefund } from '../payments/refund-queue.js';
+import { tellAbout } from './email-queue.js';
+import type { CancelItem, PlaceOrder, StartPayment } from './order.schema.js';
 import { share } from './share.js';
 
 /** MADE UP: decide the real one before launch. The parcel is promised for 2 PM, this many days later. */
@@ -91,85 +92,83 @@ export class OrdersService {
     return readOrders(this.pool, userId);
   }
 
-  /** Turns the cart into an order. All of it happens, or nothing: an error anywhere undoes every step. */
-  place(userId: string, { orderKey, addressId, paymentMethod, expectedTotal }: PlaceOrder) {
+  place(userId: string, order: PlaceOrder) {
     return transaction(this.pool, async (db) => {
-      // 1. One order at a time for each person. The addresses and the cart cannot change meanwhile either.
-      const user = await db.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
-      if (!user.rowCount) throw notLoggedIn();
-      await db.query('SELECT 1 FROM carts WHERE user_id = $1 FOR UPDATE', [userId]);
-
-      // 2. A second tap, or a second try after the answer got lost: the order is already there.
-      const before = await db.query('SELECT 1 FROM orders WHERE user_id = $1 AND order_key = $2', [userId, orderKey]);
-      if (before.rowCount) return readOrders(db, userId);
-
-      // 3. Hold the stock, so nobody else can buy the last one now. Always in the same order,
-      //    so two people who buy the same things never wait for each other.
-      await db.query(
-        `SELECT 1 FROM product_variants WHERE id IN (SELECT variant_id FROM cart_items WHERE user_id = $1)
-         ORDER BY id FOR UPDATE`,
-        [userId],
-      );
-
-      // 4. Look at everything again. The app may be showing an old price or stock.
-      const cart = await readCart(db, userId);
-      if (!cart.items.length) throw new ApiError(422, 'CART_EMPTY', 'Your cart is empty.');
-      if (!cart.canCheckout) {
-        throw new ApiError(422, 'OUT_OF_STOCK', 'We no longer have everything in your cart. Please check your cart.');
-      }
-      const { total, shipping, discount, tax } = cart.summary;
-      if (total.amount !== expectedTotal.amount) {
-        throw new ApiError(
-          422,
-          'PRICE_CHANGED',
-          `Your total has changed to ${dollars(total.amount)}. Please check it and try again.`,
-        );
-      }
-
-      // 5. Save the order with a copy of the address and of each product.
-      const orderId = await this.addOrder(db, [
-        userId,
-        orderKey,
-        paymentMethod,
-        cart.coupon?.code ?? null,
-        shipping.amount,
-        addressId,
-      ]);
-      const prices = cart.items.map((item) => item.lineTotal.amount);
-      const discounts = share(discount.amount, prices);
-      const taxes = share(tax.amount, prices);
-      for (const [index, item] of cart.items.entries()) {
-        await db.query(
-          `INSERT INTO order_items (id, order_id, variant_id, product_slug, sku, title, size, photo,
-                                    unit_price_minor, quantity, discount_minor, tax_minor)
-           SELECT $1::uuid, $2::uuid, v.id, p.slug, v.sku, p.title, v.size,
-                  (SELECT file_name FROM product_photos WHERE product_id = p.id ORDER BY sort_order, id LIMIT 1),
-                  $4::int, $5::int, $6::int, $7::int
-           FROM product_variants v JOIN products p ON p.id = v.product_id WHERE v.id = $3`,
-          [uuid(), orderId, item.variantId, item.unitPrice.amount, item.quantity, discounts[index], taxes[index]],
-        );
-      }
-
-      // 6. Take it off the shelf, and empty the cart.
-      await db.query(
-        `UPDATE product_variants v SET stock_qty = v.stock_qty - i.quantity
-         FROM cart_items i WHERE i.variant_id = v.id AND i.user_id = $1`,
-        [userId],
-      );
-      await db.query('DELETE FROM cart_items WHERE user_id = $1', [userId]);
-      await db.query('UPDATE carts SET coupon = NULL WHERE user_id = $1', [userId]);
-
-      // 7. Write down the emails for the customer and the shop. They are sent a few seconds later.
-      await queueEmails(db, orderId, 'PLACED');
+      await this.placeIn(db, userId, order, order.paymentMethod);
       return readOrders(db, userId);
     });
+  }
+
+  /**
+   * Turns the cart into an order, and gives back its id. All of it happens, or nothing: an error anywhere undoes
+   * every step. For ONLINE the money is already there, see payments.service.ts.
+   */
+  async placeIn(db: PoolClient, userId: string, { orderKey, addressId, expectedTotal }: StartPayment, paymentMethod: 'COD' | 'ONLINE'): Promise<string> {
+    // 1. One order at a time for each person. The addresses and the cart cannot change meanwhile either.
+    const user = await db.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
+    if (!user.rowCount) throw notLoggedIn();
+    await db.query('SELECT 1 FROM carts WHERE user_id = $1 FOR UPDATE', [userId]);
+
+    // 2. A second tap, or a second try after the answer got lost: the order is already there.
+    const before = await db.query<{ id: string }>('SELECT id FROM orders WHERE user_id = $1 AND order_key = $2', [userId, orderKey]);
+    if (before.rows[0]) return before.rows[0].id;
+
+    // 3. Hold the stock, so nobody else can buy the last one now. Always in the same order,
+    //    so two people who buy the same things never wait for each other.
+    await db.query(
+      `SELECT 1 FROM product_variants WHERE id IN (SELECT variant_id FROM cart_items WHERE user_id = $1)
+       ORDER BY id FOR UPDATE`,
+      [userId],
+    );
+
+    // 4. Look at everything again. The app may be showing an old price or stock.
+    const cart = await readCart(db, userId);
+    checkCart(cart, expectedTotal.amount);
+    const { shipping, discount, tax } = cart.summary;
+
+    // 5. Save the order with a copy of the address and of each product.
+    const orderId = await this.addOrder(db, [
+      userId,
+      orderKey,
+      paymentMethod,
+      cart.coupon?.code ?? null,
+      shipping.amount,
+      addressId,
+    ]);
+    const prices = cart.items.map((item) => item.lineTotal.amount);
+    const discounts = share(discount.amount, prices);
+    const taxes = share(tax.amount, prices);
+    for (const [index, item] of cart.items.entries()) {
+      await db.query(
+        `INSERT INTO order_items (id, order_id, variant_id, product_slug, sku, title, size, photo,
+                                  unit_price_minor, quantity, discount_minor, tax_minor)
+         SELECT $1::uuid, $2::uuid, v.id, p.slug, v.sku, p.title, v.size,
+                (SELECT file_name FROM product_photos WHERE product_id = p.id ORDER BY sort_order, id LIMIT 1),
+                $4::int, $5::int, $6::int, $7::int
+         FROM product_variants v JOIN products p ON p.id = v.product_id WHERE v.id = $3`,
+        [uuid(), orderId, item.variantId, item.unitPrice.amount, item.quantity, discounts[index], taxes[index]],
+      );
+    }
+
+    // 6. Take it off the shelf, and empty the cart.
+    await db.query(
+      `UPDATE product_variants v SET stock_qty = v.stock_qty - i.quantity
+       FROM cart_items i WHERE i.variant_id = v.id AND i.user_id = $1`,
+      [userId],
+    );
+    await db.query('DELETE FROM cart_items WHERE user_id = $1', [userId]);
+    await db.query('UPDATE carts SET coupon = NULL WHERE user_id = $1', [userId]);
+
+    // 7. Tell the customer and the shop. The emails are sent a few seconds later.
+    await tellAbout(db, orderId, 'PLACED');
+    return orderId;
   }
 
   /** Cancels one product of an order and puts it back on the shelf. Possible until the parcel leaves. */
   cancel(userId: string, itemId: string, { reason }: CancelItem) {
     return transaction(this.pool, async (db) => {
-      const { rows } = await db.query<{ id: string; gone: boolean }>(
-        `SELECT id, out_for_delivery_at IS NOT NULL AS gone FROM orders
+      const { rows } = await db.query<{ id: string; gone: boolean; paidOnline: boolean; shipping: number }>(
+        `SELECT id, payment_method = 'ONLINE' AS "paidOnline", shipping_minor AS shipping, out_for_delivery_at IS NOT NULL AS gone FROM orders
          WHERE user_id = $1 AND id = (SELECT order_id FROM order_items WHERE id = $2) FOR UPDATE`,
         [userId, itemId],
       );
@@ -186,13 +185,25 @@ export class OrdersService {
           item.variant_id,
           item.quantity,
         ]);
-        await queueEmails(db, rows[0].id, 'CANCELLED', { itemId });
+        if (rows[0].paidOnline) await queueRefund(db, rows[0].id, itemId, 'CANCELLED', await this.nowCheaper(db, rows[0], itemId));
+        await tellAbout(db, rows[0].id, 'CANCELLED', { itemId });
       } else if (rows[0].gone) {
         throw new ApiError(409, 'ORDER_NOT_CANCELLABLE', 'Your order has already left, so it can no longer be cancelled.');
       }
       // Otherwise it was cancelled before, e.g. by a second tap. The stock must not go back twice.
       return readOrders(db, userId);
     });
+  }
+
+  /** What the order costs less without this product. With the last one, the shipping is given back too. */
+  private async nowCheaper(db: PoolClient, { id, shipping }: { id: string; shipping: number }, itemId: string): Promise<number> {
+    const { rows } = await db.query<ItemRow>(
+      `SELECT id, unit_price_minor AS price, quantity, discount_minor AS discount, tax_minor AS tax, cancelled_at AS "cancelledAt"
+       FROM order_items WHERE order_id = $1`,
+      [id],
+    );
+    const before = rows.map((item) => (item.id === itemId ? { ...item, cancelledAt: null } : item));
+    return summarise(shipping, before).total.amount - summarise(shipping, rows).total.amount;
   }
 
   private async addOrder(db: PoolClient, values: unknown[]): Promise<string> {
@@ -215,6 +226,18 @@ export class OrdersService {
       if (!found.rowCount) throw new ApiError(404, 'ADDRESS_NOT_FOUND', 'Please choose a delivery address.');
     }
     throw new Error('No free order number was found');
+  }
+}
+
+/** Refuses a cart that cannot be ordered, or that costs something else than the person saw. */
+export function checkCart(cart: Awaited<ReturnType<typeof readCart>>, expectedTotal: number) {
+  if (!cart.items.length) throw new ApiError(422, 'CART_EMPTY', 'Your cart is empty.');
+  if (!cart.canCheckout) {
+    throw new ApiError(422, 'OUT_OF_STOCK', 'We no longer have everything in your cart. Please check your cart.');
+  }
+  const total = cart.summary.total.amount;
+  if (total !== expectedTotal) {
+    throw new ApiError(422, 'PRICE_CHANGED', `Your total has changed to ${dollars(total)}. Please check it and try again.`);
   }
 }
 
@@ -290,7 +313,7 @@ function toOrder(row: OrderRow, items: ItemRow[], requestOf: Map<string, Omit<Re
 export const refundOf = ({ price, quantity, discount, tax }: Pick<ItemRow, 'price' | 'quantity' | 'discount' | 'tax'>) =>
   price * quantity - discount + tax;
 
-/** What the courier collects: cancelled items are no longer part of it. */
+/** What the order costs, for the courier to collect unless it was paid online. Cancelled items are no longer part of it. */
 export function summarise(shipping: number, items: Pick<ItemRow, 'price' | 'quantity' | 'discount' | 'tax' | 'cancelledAt'>[]) {
   const kept = items.filter((item) => !item.cancelledAt);
   const sum = (amount: (item: (typeof kept)[number]) => number) => kept.reduce((total, item) => total + amount(item), 0);

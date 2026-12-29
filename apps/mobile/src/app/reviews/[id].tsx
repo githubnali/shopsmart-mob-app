@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { EmptyState } from '@/components/EmptyState';
 import { FormScreen } from '@/components/FormScreen';
@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Stars } from '@/components/ui/Stars';
 import { type Product, useCatalog } from '@/features/catalog/catalog';
 import { useOrders } from '@/features/orders/orders';
-import { useOwnReview, useRating, useReviews } from '@/features/reviews/reviews';
+import { loadReviews, type ProductReviews, useReviews } from '@/features/reviews/reviews';
 import { colors, fonts, spacing, typography } from '@/theme/tokens';
 import { formatDate } from '@/utils/date';
 
@@ -25,16 +25,34 @@ export default function ReviewsScreen() {
       </FormScreen>
     );
   }
-  return <Reviews product={product} />;
+  return <Loaded product={product} />;
 }
 
-function Reviews({ product }: { product: Product }) {
-  const rating = useRating(product);
-  const reviews = useReviews(product.id);
-  const mine = useOwnReview(product.id);
+function Loaded({ product }: { product: Product }) {
+  const { value, problem } = useReviews(product.id);
+  if (value) return <Reviews product={product} reviews={value} />;
+  return (
+    <FormScreen header={<ScreenHeader title="Reviews" />}>
+      {problem ? (
+        <EmptyState
+          title="The reviews did not open"
+          message={problem}
+          action={{ title: 'Try again', onPress: () => void loadReviews(product.id) }}
+        />
+      ) : (
+        <View style={styles.loading}>
+          <ActivityIndicator accessibilityLabel="Loading" size="large" color={colors.primary} />
+        </View>
+      )}
+    </FormScreen>
+  );
+}
+
+function Reviews({ product, reviews }: { product: Product; reviews: ProductReviews }) {
+  const { rating, mine, others } = reviews;
   // Only people who received the product can review it.
   const bought = useOrders().some((order) => order.productId === product.id && order.status === 'DELIVERED');
-  const texts = reviews.filter((review) => review.text);
+  const texts = [...(mine ? [mine] : []), ...others].filter((review) => review.text);
 
   return (
     <FormScreen
@@ -49,6 +67,9 @@ function Reviews({ product }: { product: Product }) {
           />
         )
       }>
+      {mine?.hidden && (
+        <Text style={styles.hidden}>The shop does not show your review to others. You can edit or delete it.</Text>
+      )}
       {rating ? (
         <>
           <Text style={styles.product}>{product.title}</Text>
@@ -85,7 +106,7 @@ function Reviews({ product }: { product: Product }) {
           {texts.map((review) => (
             <View key={review.id} style={styles.review}>
               <View style={styles.reviewTop}>
-                <Text style={styles.name}>{review.id === 'mine' ? `${review.name} (you)` : review.name}</Text>
+                <Text style={styles.name}>{review.id === mine?.id ? `${review.name} (you)` : review.name}</Text>
                 <Text style={styles.date}>{formatDate(review.at)}</Text>
               </View>
               <Stars value={review.stars} />
@@ -101,6 +122,8 @@ function Reviews({ product }: { product: Product }) {
 }
 
 const styles = StyleSheet.create({
+  loading: { flex: 1, justifyContent: 'center' },
+  hidden: { ...typography.caption, color: colors.danger, marginTop: spacing.md },
   product: { ...typography.body, color: colors.textMuted, marginTop: spacing.md },
   summary: { flexDirection: 'row', alignItems: 'center', gap: spacing.xl, marginTop: spacing.md },
   average: { alignItems: 'center' },

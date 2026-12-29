@@ -1,6 +1,6 @@
 import { call, forgetTokens } from '@/api/client';
 import type { Contact, RecoveryDraft } from '@/features/account/pendingChange';
-import { getLoginNumber, getUser, type NotificationCategory, type ServerUser, setProfile, updateUser } from '@/features/auth/session';
+import { getLoginNumber, type ServerUser, setProfile } from '@/features/auth/session';
 import { toServerPhone } from '@/utils/phone';
 
 /** Changing your own details, on the server. Every answer has the whole profile, so the screens always show what was saved. */
@@ -22,10 +22,11 @@ type SentCode = { challengeId: string };
 
 /** Sends a code to a new phone number or email, to prove the person can use it. Gives the id that belongs to the code. */
 export async function requestCode(contact: Contact): Promise<string> {
+  const { value, password } = contact;
   const { challengeId } =
     contact.channel === 'phone'
-      ? await call<SentCode>('POST', '/me/phone', { phone: toServerPhone(contact.value) })
-      : await call<SentCode>('POST', '/me/email', { email: contact.value, password: contact.password });
+      ? await call<SentCode>('POST', '/me/phone', { phone: toServerPhone(value), password })
+      : await call<SentCode>('POST', '/me/email', { email: value, password });
   return challengeId;
 }
 
@@ -40,12 +41,6 @@ export const confirmCode = (challengeId: string, code: string) => change('POST',
 export const renameRecoveryPhone = (id: string, name: string) => change('PATCH', `/me/recovery-phones/${id}`, { name });
 
 export const deleteRecoveryPhone = (id: string) => change('DELETE', `/me/recovery-phones/${id}`);
-
-/** TEST STAND-IN: only remembered until the app reloads. Later: PUT /v1/me/notification-preferences. */
-export async function saveNotification(category: NotificationCategory, on: boolean): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  updateUser({ notifications: { ...getUser().notifications, [category]: on } });
-}
 
 export const leaveReasons = [
   { code: 'NOT_USING', label: 'I no longer use Shopsmart' },

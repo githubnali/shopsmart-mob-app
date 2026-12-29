@@ -21,7 +21,7 @@ async function register(email: string): Promise<Person> {
 }
 const me = async (person: Person) => (await server.get('/me', person.accessToken)).body;
 const patch = (person: Person, path: string, body: unknown) => server.post(path, body, person.accessToken, 'PATCH');
-const askPhone = (person: Person, phone: string) => server.post('/me/phone', { phone }, person.accessToken);
+const askPhone = (person: Person, phone: string, password = PASSWORD) => server.post('/me/phone', { phone, password }, person.accessToken);
 const askEmail = (person: Person, email: string, password = PASSWORD) =>
   server.post('/me/email', { email, password }, person.accessToken);
 const askRecovery = (person: Person, phone: string, name = 'Roach', id?: string) =>

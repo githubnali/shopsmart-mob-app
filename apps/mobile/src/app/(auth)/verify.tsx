@@ -1,4 +1,4 @@
-import { Redirect, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -13,12 +13,12 @@ import { enterApp } from '@/features/auth/enterApp';
 import { StepIntro } from '@/features/auth/StepIntro';
 import { useResendWait } from '@/features/auth/useResendWait';
 import { colors, spacing, typography } from '@/theme/tokens';
+import { formatPhone } from '@/utils/phone';
 
-const CODE_LENGTH = 4;
-
-/** Email code entry (screens AUTH-04..06) and the "Verifying" loader (AUTH-07). */
+/** Code entry after signing up (screens AUTH-04..06), or for a phone number, and the "Verifying" loader (AUTH-07). */
 export default function VerifyScreen() {
-  const { email, challengeId } = useLocalSearchParams<{ email?: string; challengeId?: string }>();
+  const { email, phone, challengeId } = useLocalSearchParams<{ email?: string; phone?: string; challengeId?: string }>();
+  const codeLength = phone ? 6 : 4; // longer when it can open an existing account
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [verifying, setVerifying] = useState(false);
@@ -28,15 +28,17 @@ export default function VerifyScreen() {
   if (!challengeId) return <Redirect href="/signup" />;
 
   const verify = async () => {
-    if (code.length < CODE_LENGTH) {
-      setError(`Enter the ${CODE_LENGTH}-digit code`);
+    if (code.length < codeLength) {
+      setError(`Enter the ${codeLength}-digit code`);
       return;
     }
     setError('');
     setVerifying(true);
     try {
-      await verifyCode(challengeId, code);
-      enterApp();
+      const { phoneToken } = await verifyCode(challengeId, code);
+      // A new number: the code is used up, so "back" from the form should skip this page.
+      if (phoneToken) router.replace({ pathname: '/signup', params: { phone, phoneToken } });
+      else enterApp();
       return;
     } catch (problem) {
       setCode('');
@@ -64,7 +66,7 @@ export default function VerifyScreen() {
       <View style={styles.loader}>
         <Spinner />
         <Text style={styles.loaderText} accessibilityLiveRegion="polite">
-          Verifying your email please wait
+          Verifying your {phone ? 'number' : 'email'} please wait
         </Text>
       </View>
     );
@@ -72,7 +74,7 @@ export default function VerifyScreen() {
 
   return (
     <FormScreen
-      header={<BackHeader fallback="/signup" />}
+      header={<BackHeader fallback={phone ? '/phone' : '/signup'} />}
       footer={
         <View style={styles.footer}>
           <Button title="Verify" onPress={verify} />
@@ -85,13 +87,15 @@ export default function VerifyScreen() {
         </View>
       }>
       <StepIntro title="Verification">
-        Let us verify your email. We have sent a code to {email ? `your email ID ${email}` : 'your email'}
+        {phone
+          ? `We have sent a code to +91 ${formatPhone(phone)}`
+          : `Let us verify your email. We have sent a code to ${email ? `your email ID ${email}` : 'your email'}`}
       </StepIntro>
 
       <Text style={styles.label}>Code</Text>
       <CodeInput
         value={code}
-        length={CODE_LENGTH}
+        length={codeLength}
         invalid={!!error}
         onChange={(next) => {
           setCode(next);

@@ -2,6 +2,9 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Smtp } from './mail/smtp-mailer.js';
+import type { GoogleKeys } from './auth/google.service.js';
+import type { RazorpayKeys } from './payments/razorpay.js';
+import type { TwilioKeys } from './sms/twilio-texter.js';
 
 /** Settings that differ between computers, read from .env or from the hosting service. */
 export type Config = {
@@ -14,6 +17,12 @@ export type Config = {
   accessTokenKey: string;
   /** The email account to send from. Without it, emails are only written in the terminal. */
   smtp?: Smtp;
+  /** Our account at Razorpay. Without it, paying online only shows a practice page. */
+  razorpay?: RazorpayKeys;
+  /** Our account at Twilio. Without it, text messages are only written in the terminal. */
+  twilio?: TwilioKeys;
+  /** Our app at Google. Without it, nobody can log in with Google. */
+  google?: GoogleKeys;
   /** Where the shop wants to hear about new and cancelled orders. */
   shopEmail: string;
   /** Where the photos from the shop page are kept. */
@@ -55,6 +64,9 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     codeSecret,
     accessTokenKey,
     smtp,
+    razorpay: readRazorpay(env),
+    twilio: readTwilio(env),
+    google: readGoogle(env, port),
     shopEmail,
     uploadsFolder: env.UPLOADS_FOLDER || join(import.meta.dirname, '../uploads'),
     webOrigins,
@@ -74,6 +86,28 @@ function readSmtp(env: NodeJS.ProcessEnv): Smtp | undefined {
   const from = env.MAIL_FROM || user;
   if (!from?.includes('@')) throw new Error('MAIL_FROM must be the email address to send from.');
   return { host, port, user, password, from };
+}
+
+function readRazorpay({ RAZORPAY_KEY_ID: id, RAZORPAY_KEY_SECRET: secret }: NodeJS.ProcessEnv): RazorpayKeys | undefined {
+  if (!id && !secret) return undefined;
+  if (!id || !secret) throw new Error('RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET belong together. Fill in both in .env, or none.');
+  return { id, secret };
+}
+
+function readTwilio({ TWILIO_ACCOUNT_SID: accountId, TWILIO_AUTH_TOKEN: token, TWILIO_FROM: from }: NodeJS.ProcessEnv): TwilioKeys | undefined {
+  if (!accountId && !token && !from) return undefined;
+  if (!accountId || !token || !from) {
+    throw new Error('TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM belong together. Fill in all three in .env, or none.');
+  }
+  return { accountId, token, from };
+}
+
+function readGoogle(env: NodeJS.ProcessEnv, port: number): GoogleKeys | undefined {
+  const { GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret } = env;
+  if (!clientId && !clientSecret) return undefined;
+  if (!clientId || !clientSecret) throw new Error('GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET belong together. Fill in both in .env, or none.');
+  const address = (env.PUBLIC_ADDRESS || `http://localhost:${port}`).replace(/\/+$/, '');
+  return { clientId, clientSecret, callback: `${address}/v1/auth/google/callback` };
 }
 
 /** Loads .env when there is one. In production the hosting service sets the values instead. */

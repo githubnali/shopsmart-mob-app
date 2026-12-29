@@ -43,7 +43,11 @@ export default function SuccessScreen() {
         Thank you for shopping with us
       </Text>
       <Text style={styles.text}>Your order has been successfully placed.</Text>
-      <Text style={styles.pay}>Please pay {money(orders[0].parcel.toPay)} in cash when it arrives.</Text>
+      <Text style={styles.pay}>
+        {orders[0].paidOnline
+          ? `You paid ${money(orders[0].parcel.toPay)} online.`
+          : `Please pay ${money(orders[0].parcel.toPay)} in cash when it arrives.`}
+      </Text>
 
       <View style={styles.items}>
         {orders.map((order) => (

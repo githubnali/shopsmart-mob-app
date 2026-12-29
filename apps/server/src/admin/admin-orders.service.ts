@@ -17,7 +17,7 @@ const REQUEST_TODO = '(r.finished_at IS NULL AND r.withdrawn_at IS NULL AND r.re
 const ADDRESS = `o.recipient, o.phone, concat_ws(', ', o.street, o.city, o.state, o.postal_code, o.country) AS address`;
 
 type OrderRow = {
-  id: string; number: string; shipping: number; recipient: string | null; phone: string | null; address: string;
+  id: string; number: string; paidOnline: boolean; shipping: number; recipient: string | null; phone: string | null; address: string;
   placedAt: Date; arrivesAt: Date; readyAt: Date | null; outAt: Date | null; deliveredAt: Date | null;
 };
 type ItemRow = {
@@ -25,7 +25,7 @@ type ItemRow = {
   price: number; discount: number; tax: number; cancelledAt: Date | null;
 };
 type RequestRow = Omit<ItemRow, 'orderId' | 'cancelledAt'> & {
-  number: string; orderNumber: string; type: 'RETURN' | 'EXCHANGE'; reason: string | null; newSize: string | null;
+  number: string; orderNumber: string; paidOnline: boolean; type: 'RETURN' | 'EXCHANGE'; reason: string | null; newSize: string | null;
   newSku: string | null; recipient: string | null; phone: string | null; address: string; requestedAt: Date;
   expectedAt: Date; pickupAt: Date | null; receivedAt: Date | null; sentAt: Date | null; finishedAt: Date | null;
   withdrawnAt: Date | null; rejectedAt: Date | null; rejectReason: string | null;
@@ -50,7 +50,7 @@ export class AdminOrdersService {
     // What waits longest comes first. In the finished ones, the newest.
     const direction = list.show === 'todo' && !list.search ? 'ASC' : 'DESC';
     const { rows } = await this.pool.query<OrderRow>(
-      `SELECT o.id, o.number, o.shipping_minor AS shipping, ${ADDRESS}, o.placed_at AS "placedAt",
+      `SELECT o.id, o.number, o.payment_method = 'ONLINE' AS "paidOnline", o.shipping_minor AS shipping, ${ADDRESS}, o.placed_at AS "placedAt",
               o.arrives_at AS "arrivesAt", o.ready_at AS "readyAt", o.out_for_delivery_at AS "outAt",
               o.delivered_at AS "deliveredAt"
        FROM orders o WHERE ${where} ORDER BY o.placed_at ${direction}, o.id ${direction} LIMIT $1 OFFSET $2`,
@@ -73,7 +73,7 @@ export class AdminOrdersService {
     const { where, values } = filter(list, REQUEST_TODO, ['r.number', 'o.number', 'o.recipient', 'o.phone']);
     const direction = list.show === 'todo' && !list.search ? 'ASC' : 'DESC';
     const { rows } = await this.pool.query<RequestRow>(
-      `SELECT r.number, o.number AS "orderNumber", r.type, r.reason, r.new_size AS "newSize", r.new_sku AS "newSku",
+      `SELECT r.number, o.number AS "orderNumber", o.payment_method = 'ONLINE' AS "paidOnline", r.type, r.reason, r.new_size AS "newSize", r.new_sku AS "newSku",
               ${ADDRESS}, i.title, i.size, i.sku, i.photo, i.quantity, i.unit_price_minor AS price,
               i.discount_minor AS discount, i.tax_minor AS tax, r.requested_at AS "requestedAt",
               r.expected_at AS "expectedAt", r.pickup_at AS "pickupAt", r.received_at AS "receivedAt",
@@ -125,7 +125,7 @@ function toOrder({ id: _, shipping, ...order }: OrderRow, items: ItemRow[]) {
     ...order,
     status,
     nextStep,
-    /** What the courier collects in cash. */
+    /** What the courier collects in cash, unless it was paid online. */
     total: summarise(shipping, items).total,
     items: items.map(({ title, size, sku, photo, quantity, cancelledAt }) => ({
       title, size, sku, quantity, photo: thumbnail(photo), cancelled: cancelledAt !== null,

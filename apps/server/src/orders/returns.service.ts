@@ -4,7 +4,7 @@ import { v7 as uuid } from 'uuid';
 
 import { ApiError } from '../common/api-error.js';
 import { transaction } from '../database/transaction.js';
-import { queueEmails } from './email-queue.js';
+import { tellAbout } from './email-queue.js';
 import type { AskExchange, AskReturn } from './order.schema.js';
 import { inDays, newNumber, readOrders, RETURN_DAYS } from './orders.service.js';
 
@@ -62,7 +62,7 @@ export class ReturnsService {
       );
       if (rows[0]) {
         await releaseNewSize(db, rows[0].id);
-        await queueEmails(db, orderId, 'WITHDRAWN', { requestId: rows[0].id });
+        await tellAbout(db, orderId, 'WITHDRAWN', { requestId: rows[0].id });
       } else if (await openRequest(db, itemId)) {
         throw new ApiError(409, 'REQUEST_NOT_CANCELLABLE', 'It is too late to stop this request.');
       }
@@ -98,7 +98,7 @@ export class ReturnsService {
          ON CONFLICT (number) DO NOTHING`,
         [id, newNumber('SR'), itemId, newSize ? 'EXCHANGE' : 'RETURN', reason, newSize?.id, newSize?.sku, newSize?.size],
       );
-      if (rowCount) return queueEmails(db, item.orderId, 'REQUESTED', { requestId: id });
+      if (rowCount) return tellAbout(db, item.orderId, 'REQUESTED', { requestId: id });
     }
     throw new Error('No free request number was found');
   }

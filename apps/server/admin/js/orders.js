@@ -12,7 +12,10 @@ const statuses = {
 const steps = {
   ready: { button: 'It is packed', text: () => 'The customer gets an email that the parcel is ready.' },
   out: { button: 'The courier left', text: () => 'The customer gets an email, and can no longer cancel.' },
-  delivered: { button: 'Delivered and paid', text: (order) => `Only when the courier has the ${dollars(order.total.amount)} in cash.` },
+  delivered: {
+    button: 'Delivered',
+    text: (order) => (order.paidOnline ? 'It was already paid online.' : `Only when the courier has the ${dollars(order.total.amount)} in cash.`),
+  },
 };
 
 export const ordersPage = (changed) =>
@@ -63,7 +66,7 @@ function orderCard(order, reload) {
         'div',
         { class: 'side' },
         h('p', { class: 'grow' }, person(order)),
-        order.status !== 'CANCELLED' && h('p', {}, h('span', { class: 'muted' }, order.deliveredAt ? 'Paid in cash ' : 'Collect in cash '), h('span', { class: 'cash' }, dollars(order.total.amount))),
+        order.status !== 'CANCELLED' && h('p', {}, h('span', { class: 'muted' }, order.paidOnline ? 'Paid online, collect nothing ' : order.deliveredAt ? 'Paid in cash ' : 'Collect in cash '), h('span', { class: 'cash' }, dollars(order.total.amount))),
         step &&
           h('button', {
             type: 'button',

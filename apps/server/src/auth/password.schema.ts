@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
-import { line } from './login.schema.js';
+import { identifierRule } from './login.schema.js';
 import { passwordRule } from './signup.schema.js';
 
-export const forgotSchema = z.object({ identifier: line(254) });
+export const forgotSchema = z.object({ identifier: identifierRule });
 export type Forgot = z.infer<typeof forgotSchema>;
 
 /** The app asks for the new password twice. Here once is enough. */

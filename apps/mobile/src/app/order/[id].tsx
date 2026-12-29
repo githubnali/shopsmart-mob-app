@@ -11,6 +11,8 @@ import { cartIdOf, sizesInStock, useCatalog } from '@/features/catalog/catalog';
 import { AddressText } from '@/features/checkout/AddressText';
 import { ItemCard } from '@/features/orders/ItemCard';
 import {
+  backHow,
+  bankTime,
   cancelOrder,
   type CancelReason,
   cancelReasons,
@@ -25,7 +27,7 @@ import {
 } from '@/features/orders/orders';
 import { OrdersGate } from '@/features/orders/OrdersGate';
 import { Timeline } from '@/features/orders/Timeline';
-import { useOwnReview } from '@/features/reviews/reviews';
+import { useReviews } from '@/features/reviews/reviews';
 import { colors, fonts, spacing, typography } from '@/theme/tokens';
 import { formatDate, formatWeekday } from '@/utils/date';
 import { money } from '@/utils/money';
@@ -44,7 +46,7 @@ function TrackOrder() {
   const { getProduct } = useCatalog();
   const order = useOrders().find((item) => item.id === id);
   const product = order && getProduct(order.productId); // missing when it is no longer for sale
-  const reviewed = !!useOwnReview(order?.productId ?? '');
+  const reviewed = !!useReviews(product?.id).value?.mine;
   const [sheet, setSheet] = useState<'cancel' | 'exchange' | 'return'>();
 
   if (!order) {
@@ -78,7 +80,7 @@ function TrackOrder() {
       </Text>
       {order.status !== 'CANCELLED' && (
         <Text style={styles.number}>
-          {order.status === 'DELIVERED' ? 'Paid in cash: ' : 'To pay in cash: '}
+          {order.paidOnline ? 'Paid online: ' : order.status === 'DELIVERED' ? 'Paid in cash: ' : 'To pay in cash: '}
           <Text style={styles.bold}>{money(order.parcel.toPay)}</Text>
           {order.parcel.products > 1 && ` for all ${order.parcel.products} products in this order`}
         </Text>
@@ -129,9 +131,12 @@ function TrackOrder() {
         <OptionSheet
           title="Cancel this order?"
           message={
-            order.parcel.products > 1
+            (order.parcel.products > 1
               ? 'Tell us why. Only this product is cancelled. The rest of your order still comes.'
-              : 'Tell us why. You do not have to pay anything.'
+              : order.paidOnline
+                ? 'Tell us why.'
+                : 'Tell us why. You do not have to pay anything.') +
+            (order.paidOnline ? ` We give the money back the same way you paid. ${bankTime}` : '')
           }
           options={Object.keys(cancelReasons)}
           confirmLabel="Cancel order"
@@ -152,7 +157,7 @@ function TrackOrder() {
       {sheet === 'return' && (
         <OptionSheet
           title="Return this item?"
-          message={`Tell us why. We pick it up from your delivery address. After checking it, we give you ${money(order.refund)} back in cash.`}
+          message={`Tell us why. We pick it up from your delivery address. After checking it, we give you ${money(order.refund)} back ${backHow(order.paidOnline)}.`}
           options={Object.keys(returnReasons)}
           confirmLabel="Request return"
           onConfirm={(reason) => sendBack(requestReturn(id, reason as ReturnReason))}

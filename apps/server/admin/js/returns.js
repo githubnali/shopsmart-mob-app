@@ -21,7 +21,7 @@ const stock = (request) => (request.reason === 'FAULTY' ? 'It was faulty, so it 
 const steps = {
   pickup: { button: 'The courier left', text: () => 'The courier goes to get it. The customer can no longer stop the request.' },
   received: { button: 'It is back here', text: () => 'Check it well before the next step.' },
-  refunded: { button: 'Money given back', text: (request) => `Only when the customer has the ${dollars(request.refund.amount)} in cash. ${stock(request)}` },
+  refunded: { button: 'Money given back', text: (request) => `${request.paidOnline ? `The server sends ${dollars(request.refund.amount)} back online.` : `Only when the customer has the ${dollars(request.refund.amount)} in cash.`} ${stock(request)}` },
   sent: { button: 'New size is sent', text: (request) => `Send size ${request.newSize}. ${stock(request)}` },
   delivered: { button: 'New size arrived', text: () => 'The exchange is finished.' },
 };
@@ -72,7 +72,7 @@ function requestCard(request, reload) {
         { class: 'side' },
         h('p', { class: 'grow' }, person(request)),
         isReturn && request.status !== 'REJECTED' && request.status !== 'WITHDRAWN' &&
-          h('p', {}, h('span', { class: 'muted' }, request.finishedAt ? 'Given back ' : 'Give back in cash '), h('span', { class: 'cash' }, dollars(request.refund.amount))),
+          h('p', {}, h('span', { class: 'muted' }, request.finishedAt ? 'Given back ' : request.paidOnline ? 'Goes back online ' : 'Give back in cash '), h('span', { class: 'cash' }, dollars(request.refund.amount))),
         step &&
           h('button', {
             type: 'button',

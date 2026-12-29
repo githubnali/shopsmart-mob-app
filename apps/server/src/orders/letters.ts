@@ -5,6 +5,8 @@ import type { OrderEvent, Recipient } from './email-queue.js';
 /** What the emails tell about an order, as it is at the moment of sending. Amounts are in cents. */
 export type LetterOrder = {
   number: string;
+  /** Then there is nothing to collect, and money goes back the same way. */
+  paidOnline: boolean;
   customerName: string | null;
   recipient: string | null;
   phone: string | null;
@@ -13,7 +15,7 @@ export type LetterOrder = {
   readyAt: Date | null;
   outForDeliveryAt: Date | null;
   deliveredAt: Date | null;
-  items: { id: string; title: string; size: string | null; sku: string; quantity: number; lineTotal: number; cancelled: boolean }[];
+  items: { id: string; title: string; size: string | null; sku: string; quantity: number; lineTotal: number; cancelled: boolean; /** Given back online for cancelling it. */ refund: number | null }[];
   summary: { itemTotal: number; shipping: number; discount: number; tax: number; total: number };
 };
 
@@ -34,7 +36,8 @@ export function writeLetter(event: OrderEvent, to: Recipient, order: LetterOrder
         kept.length
           ? `Take it out of the parcel. Still to pack:\n${kept.map(toPack).join('\n')}`
           : 'Nothing is left in this order. Do not send it.',
-        kept.length > 0 && `Collect ${cash} in cash.`,
+        kept.length > 0 && collect(order),
+        item.refund && `The customer gets ${dollars(item.refund)} back online. You do not have to do anything for that.`,
         'It is already back in stock on the server.',
       ]);
     }
@@ -42,8 +45,9 @@ export function writeLetter(event: OrderEvent, to: Recipient, order: LetterOrder
       hello(order),
       `We cancelled ${item.quantity} x ${name(item)} in your order ${number}, as you asked.`,
       kept.length
-        ? `The rest is still coming. You now pay ${cash} in cash when it arrives.`
-        : 'Nothing is left in this order, so you do not have to pay anything.',
+        ? `The rest is still coming.${order.paidOnline ? '' : ` You now pay ${cash} in cash when it arrives.`}`
+        : `Nothing is left in this order${order.paidOnline ? '.' : ', so you do not have to pay anything.'}`,
+      item.refund && `We give you ${dollars(item.refund)} back, the same way you paid. ${bankTime}`,
       goodbye,
     ]);
   }
@@ -51,10 +55,10 @@ export function writeLetter(event: OrderEvent, to: Recipient, order: LetterOrder
   if (!kept.length) return undefined;
 
   if (to === 'SHOP') {
-    return letter(`New order ${number}: collect ${cash}`, [
+    return letter(`New order ${number}: ${order.paidOnline ? 'already paid' : `collect ${cash}`}`, [
       `Pack:\n${kept.map(toPack).join('\n')}`,
       `Send to:\n${place(order)}`,
-      `Promised for ${day(order.arrivesAt)}.\nCollect ${cash} in cash.`,
+      `Promised for ${day(order.arrivesAt)}.\n${collect(order)}`,
       `When it is packed, run: npm run orders -- ${number} ready`,
     ]);
   }
@@ -70,7 +74,7 @@ export function writeLetter(event: OrderEvent, to: Recipient, order: LetterOrder
           `Shipping: ${summary.shipping ? dollars(summary.shipping) : 'free'}`,
           summary.discount > 0 && `Offer: -${dollars(summary.discount)}`,
           `Tax: ${dollars(summary.tax)}`,
-          `To pay in cash when it arrives: ${cash}`,
+          `${order.paidOnline ? 'Paid online' : 'To pay in cash when it arrives'}: ${cash}`,
         ]
           .filter(Boolean)
           .join('\n'),
@@ -89,13 +93,13 @@ export function writeLetter(event: OrderEvent, to: Recipient, order: LetterOrder
       if (order.deliveredAt) return undefined;
       return letter(`Your order ${number} is on its way`, [
         hello(order),
-        `Your order ${number} is out for delivery. Please have ${cash} in cash ready.`,
+        `Your order ${number} is out for delivery.${order.paidOnline ? ' You have already paid.' : ` Please have ${cash} in cash ready.`}`,
         goodbye,
       ]);
     case 'DELIVERED':
       return letter(`Your order ${number} was delivered`, [
         hello(order),
-        `Your order ${number} was delivered, and you paid ${cash} in cash. We hope you like it!`,
+        `Your order ${number} was delivered${order.paidOnline ? '' : `, and you paid ${cash} in cash`}. We hope you like it!`,
         'Did you not get it? Please reply to this email.',
         goodbye,
       ]);
@@ -106,6 +110,9 @@ export function writeLetter(event: OrderEvent, to: Recipient, order: LetterOrder
 
 type Item = LetterOrder['items'][number];
 
+export const bankTime = 'Your bank can need 5 to 10 days to show it.';
+const collect = ({ paidOnline, summary }: LetterOrder) =>
+  paidOnline ? 'It is already paid online. Collect nothing.' : `Collect ${dollars(summary.total)} in cash.`;
 export const goodbye = 'Shopsmart';
 export const hello = ({ customerName }: LetterOrder) => `Hi ${customerName ?? 'there'},`;
 export const name = ({ title, size }: Item) => (size ? `${title}, size ${size}` : title);
@@ -116,7 +123,7 @@ export const place = ({ recipient, phone, address }: LetterOrder) => [recipient,
 export const day = (date: Date) =>
   date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'Asia/Kolkata' });
 
-export const letter = (subject: string, parts: (string | false)[]): Letter => ({
+export const letter = (subject: string, parts: (string | false | 0 | null)[]): Letter => ({
   subject,
   text: parts.filter(Boolean).join('\n\n'),
 });

@@ -9,3 +9,6 @@ dist/
 
 # Product photos added on the shop page
 uploads/
+
+# The model for photo search. "npm run photos:model" downloads it.
+models/

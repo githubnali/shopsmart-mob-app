@@ -1,16 +1,10 @@
 import { useSyncExternalStore } from 'react';
 
-/**
- * TEST STAND-IN: small in-memory storage shared between screens. It empties when the app reloads.
- * `sample` is what the app shows until the server has the real thing; `empty` is what a new person starts with.
- */
-type Start = 'sample' | 'empty';
-let start: Start = 'sample';
+/** Small storage shared between screens. It is only kept in memory, so it empties when the app reloads. */
 const resets = new Set<() => void>();
 
-export function createStore<T>(sample: T, empty: T) {
-  const first = () => (start === 'empty' ? empty : sample);
-  let value = first();
+export function createStore<T>(empty: T) {
+  let value = empty;
   const listeners = new Set<() => void>();
 
   const get = () => value;
@@ -24,14 +18,13 @@ export function createStore<T>(sample: T, empty: T) {
       listeners.delete(listener);
     };
   };
-  resets.add(() => set(first()));
+  resets.add(() => set(empty));
 
   /** Screens using `useValue` redraw by themselves when the value changes. */
   return { get, set, useValue: () => useSyncExternalStore(subscribe, get, get) };
 }
 
 /** Starts every store again, so nobody sees the previous person's cart or orders. */
-export function resetStores(from: Start) {
-  start = from;
+export function resetStores() {
   resets.forEach((reset) => reset());
 }

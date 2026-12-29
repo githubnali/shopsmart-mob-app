@@ -3,6 +3,7 @@ import { type GestureResponderEvent, ScrollView, StyleSheet, Text, useWindowDime
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { EmptyState } from '@/components/EmptyState';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import type { Product } from '@/features/catalog/catalog';
@@ -63,7 +64,7 @@ export function MatchesSheet({ products, onSeeAll, onClose }: MatchesSheetProps)
         style={styles.top}>
         <View style={styles.grip} />
         <Text style={styles.title}>
-          {products.length} Visual matches
+          {products.length} Visual {products.length === 1 ? 'match' : 'matches'}
         </Text>
       </View>
       <View style={styles.close}>
@@ -78,8 +79,18 @@ export function MatchesSheet({ products, onSeeAll, onClose }: MatchesSheetProps)
         // While half open, the lower part is off the screen. The extra space lets the end scroll into view.
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.lg + (open ? 0 : half) }]}
         showsVerticalScrollIndicator={false}>
-        <ProductGrid products={products} />
-        <Button title="Sort and filter matches" variant="outline" onPress={onSeeAll} style={styles.all} />
+        {products.length > 0 ? (
+          <>
+            <ProductGrid products={products} />
+            <Button title="Sort and filter matches" variant="outline" onPress={onSeeAll} style={styles.all} />
+          </>
+        ) : (
+          <EmptyState
+            title="Nothing looks like this"
+            message="Try another photo, with the product large and in good light."
+            action={{ title: 'Try another photo', onPress: onClose }}
+          />
+        )}
       </ScrollView>
     </Animated.View>
   );

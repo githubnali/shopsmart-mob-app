@@ -1,8 +1,8 @@
 import { api } from './api.js';
 import { busy, h, say } from './dom.js';
 
-/** The page around orders and returns, which work the same: to do or finished, searching, and 50 at a time. */
-export function jobsPage({ title, address, searchFor, nothing, card, changed }) {
+/** The page around orders, returns and reviews, which work the same: two tabs, searching, and 50 at a time. */
+export function jobsPage({ title, address, searchFor, nothing, card, changed, tabs = ['To do', 'Finished'] }) {
   let show = 'todo';
   let search = '';
   let page = 1;
@@ -56,7 +56,7 @@ export function jobsPage({ title, address, searchFor, nothing, card, changed }) 
     'section',
     {},
     h('div', { class: 'row top' }, h('h1', {}, title), h('button', { type: 'button', class: 'quiet', onclick: (event) => busy(event.target, reload) }, 'Refresh')),
-    h('div', { class: 'row top' }, h('div', { class: 'row tabs' }, tab('todo', 'To do'), tab('finished', 'Finished')), input),
+    h('div', { class: 'row top' }, h('div', { class: 'row tabs' }, tab('todo', tabs[0]), tab('finished', tabs[1])), input),
     list,
     more,
   );

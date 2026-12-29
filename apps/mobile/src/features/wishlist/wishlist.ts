@@ -14,7 +14,7 @@ export const wishlistStore = createServerStore('/wishlist', ({ items }: { items:
  * `tap` tells a newer tap on the same heart from an older one.
  */
 type Tapped = Record<string, { on: boolean; tap: number }>;
-const tappedStore = createStore<Tapped>({}, {});
+const tappedStore = createStore<Tapped>({});
 let taps = 0;
 
 const none: string[] = [];

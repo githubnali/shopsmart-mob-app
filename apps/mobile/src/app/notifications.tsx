@@ -3,11 +3,12 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { messageOf } from '@/api/client';
+import { LoadGate } from '@/components/LoadGate';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { showToast } from '@/components/Toast';
 import { Toggle } from '@/components/ui/Toggle';
-import { saveNotification } from '@/features/account/accountApi';
-import { getUser, type NotificationCategory } from '@/features/auth/session';
+import { inboxStore, type NotificationCategory, saveChoice } from '@/features/inbox/inbox';
 import { colors, fonts, radius, spacing, typography } from '@/theme/tokens';
 
 const settings: { id: NotificationCategory; title: string; text: string; icon: ImageProps['source'] }[] = [
@@ -26,7 +27,7 @@ const settings: { id: NotificationCategory; title: string; text: string; icon: I
   {
     id: 'RECOMMENDATIONS',
     title: 'Recommendation for you',
-    text: 'Products we think you will like, picked from what you view',
+    text: 'Products from the shop that we recommend',
     icon: require('@/assets/images/notifications/recommendations.png'),
   },
   {
@@ -38,7 +39,7 @@ const settings: { id: NotificationCategory; title: string; text: string; icon: I
   {
     id: 'SHOPPING',
     title: 'Shopping notification',
-    text: 'Sales, offers and reminders about items in your cart',
+    text: 'Sales and offers',
     icon: require('@/assets/images/notifications/shopping.png'),
   },
   {
@@ -49,19 +50,30 @@ const settings: { id: NotificationCategory; title: string; text: string; icon: I
   },
 ];
 
-/** Which push notifications to receive (screen NOTIF-01). Each switch saves as soon as it is tapped. */
+/** Which messages to get (screen NOTIF-01). Each switch saves as soon as it is tapped. */
 export default function NotificationsScreen() {
+  return (
+    <LoadGate store={inboxStore} title="Notifications" fallback="/profile" failed="Your choices did not open">
+      <Choices />
+    </LoadGate>
+  );
+}
+
+function Choices() {
   const insets = useSafeAreaInsets();
-  const [enabled, setEnabled] = useState(() => getUser().notifications);
+  const saved = inboxStore.useState().value?.choices;
+  /** Switches that were tapped but are not saved yet. They move at once. */
+  const [tapped, setTapped] = useState<Partial<Record<NotificationCategory, boolean>>>({});
 
   const change = async (id: NotificationCategory, on: boolean) => {
-    setEnabled((current) => ({ ...current, [id]: on }));
+    setTapped((current) => ({ ...current, [id]: on }));
     try {
-      await saveNotification(id, on);
-    } catch {
-      setEnabled((current) => ({ ...current, [id]: !on }));
-      showToast({ title: 'Could not save. Please try again.', tone: 'error' });
+      await saveChoice(id, on);
+    } catch (problem) {
+      showToast({ title: 'Could not save', message: messageOf(problem), tone: 'error' });
     }
+    // The server's answer counts from now on, unless it was tapped again meanwhile.
+    setTapped((current) => (current[id] === on ? { ...current, [id]: undefined } : current));
   };
 
   return (
@@ -77,7 +89,7 @@ export default function NotificationsScreen() {
             tintColor={colors.textPrimary}
           />
           <Text style={styles.noteText}>
-            Receive push notifications on your phone about your orders, account, packages etc.
+            Choose which messages you get behind the bell in the app. Emails about your orders always come.
           </Text>
         </View>
 
@@ -88,7 +100,7 @@ export default function NotificationsScreen() {
               <Text style={styles.title}>{title}</Text>
               <Text style={styles.description}>{text}</Text>
             </View>
-            <Toggle label={title} value={enabled[id]} onChange={(on) => change(id, on)} />
+            <Toggle label={title} value={tapped[id] ?? saved?.[id] ?? true} onChange={(on) => change(id, on)} />
           </View>
         ))}
       </ScrollView>

@@ -43,7 +43,7 @@ test('deletes the person and everything that belongs to them, but nobody else', 
   );
 
   for (const [path, number] of [['/me/phone', '+919876543210'], ['/me/recovery-phones', '+919876500000']]) {
-    const { body } = await server.post(path, { phone: number, name: 'Roach' }, phone.accessToken);
+    const { body } = await server.post(path, { phone: number, name: 'Roach', password: PASSWORD }, phone.accessToken);
     const code = server.lastCode(number);
     assert.equal((await server.post('/me/confirm', { challengeId: body.challengeId, code }, phone.accessToken)).status, 200);
   }

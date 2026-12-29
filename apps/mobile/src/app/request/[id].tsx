@@ -11,7 +11,7 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { showToast } from '@/components/Toast';
 import { Button } from '@/components/ui/Button';
 import { RequestItem, RequestMark, RequestStatusText } from '@/features/orders/OrderCard';
-import { keepItem, useOrders } from '@/features/orders/orders';
+import { backHow, keepItem, useOrders } from '@/features/orders/orders';
 import { OrdersGate } from '@/features/orders/OrdersGate';
 import { colors, fonts, radius, typography } from '@/theme/tokens';
 import { formatDayAndTime } from '@/utils/date';
@@ -103,7 +103,7 @@ function Request() {
           {!!estimate && <Text style={styles.statusEstimate}>{estimate}</Text>}
           {isExchange && <Text style={styles.newSize}>New size: {request.newSize}</Text>}
           {!isExchange && beforePickup && (
-            <Text style={styles.newSize}>After checking it, we give you {money(request.refund)} back in cash.</Text>
+            <Text style={styles.newSize}>After checking it, we give you {money(request.refund)} back {backHow(request.paidOnline)}.</Text>
           )}
         </View>
       </View>

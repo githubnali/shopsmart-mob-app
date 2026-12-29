@@ -117,7 +117,7 @@ export class EmailSender implements OnModuleDestroy {
     const orders = await this.pool.query<
       Omit<LetterOrder, 'items' | 'summary'> & { customerEmail: string | null; shipping: number }
     >(
-      `SELECT o.number, u.email AS "customerEmail", u.full_name AS "customerName", o.recipient, o.phone,
+      `SELECT o.number, o.payment_method = 'ONLINE' AS "paidOnline", u.email AS "customerEmail", u.full_name AS "customerName", o.recipient, o.phone,
               concat_ws(', ', o.street, o.city, o.state, o.postal_code, o.country) AS address,
               o.arrives_at AS "arrivesAt", o.ready_at AS "readyAt", o.out_for_delivery_at AS "outForDeliveryAt",
               o.delivered_at AS "deliveredAt", o.shipping_minor AS shipping
@@ -128,10 +128,11 @@ export class EmailSender implements OnModuleDestroy {
     const { shipping, ...order } = orders.rows[0];
     const { rows } = await this.pool.query<{
       id: string; title: string; size: string | null; sku: string; quantity: number;
-      price: number; discount: number; tax: number; cancelledAt: Date | null;
+      price: number; discount: number; tax: number; cancelledAt: Date | null; refund: number | null;
     }>(
       `SELECT id, title, size, sku, quantity, unit_price_minor AS price, discount_minor AS discount,
-              tax_minor AS tax, cancelled_at AS "cancelledAt"
+              tax_minor AS tax, cancelled_at AS "cancelledAt",
+              (SELECT amount_minor FROM refunds WHERE item_id = order_items.id AND reason = 'CANCELLED') AS refund
        FROM order_items WHERE order_id = $1 ORDER BY id`,
       [id],
     );

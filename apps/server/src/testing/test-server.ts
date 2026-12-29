@@ -9,7 +9,11 @@ import { createApp } from '../app.js';
 import { loadEnvFile, readConfig } from '../config.js';
 import { migrate } from '../database/migrate.js';
 import { type Mail, Mailer } from '../mail/mailer.js';
+import type { GoogleSettings } from '../auth/google.service.js';
 import { EmailSender } from '../orders/email-sender.js';
+import { PaymentsWorker } from '../payments/payments-worker.js';
+import { PracticeGateway } from '../payments/practice.js';
+import type { Eye } from '../search/eye.js';
 import { type Sms, Texter } from '../sms/texter.js';
 
 /** Keeps the emails, so a test can read the code in them. */
@@ -33,7 +37,7 @@ class TestTexter extends Texter {
 }
 
 /** A real server with its own empty tables, removed at the end, so the tests never touch your data. */
-export async function startTestServer(name: string) {
+export async function startTestServer(name: string, google?: Partial<GoogleSettings>, eye?: Eye) {
   loadEnvFile();
   const config = readConfig();
   const schema = `test_${name}_${process.pid}`;
@@ -42,6 +46,7 @@ export async function startTestServer(name: string) {
   url.searchParams.set('options', `-c search_path=${schema},public`);
   const mailer = new TestMailer();
   const texter = new TestTexter();
+  const gateway = new PracticeGateway();
   let app: INestApplication | undefined;
   const uploadsFolder = await mkdtemp(join(tmpdir(), 'shopsmart-uploads-'));
 
@@ -57,7 +62,7 @@ export async function startTestServer(name: string) {
     await db.query(`CREATE SCHEMA ${schema}`);
     await db.query(`SET search_path = ${schema}, public`);
     await migrate(url.href);
-    app = await createApp({ ...config, databaseUrl: url.href, shopEmail: 'shop@email.com', uploadsFolder }, { mailer, texter });
+    app = await createApp({ ...config, databaseUrl: url.href, shopEmail: 'shop@email.com', uploadsFolder }, { mailer, texter, gateway, google, eye });
     await app.listen(0, '127.0.0.1');
   } catch (error) {
     await stop();
@@ -92,6 +97,10 @@ export async function startTestServer(name: string) {
     },
     mailer,
     texter,
+    /** The payment company. */
+    gateway,
+    /** Gives money back and looks for missed payments. The real server does this every few seconds. */
+    runPayments: () => app!.get(PaymentsWorker).run(),
     /** Sends the order emails that are due. The real server does this every few seconds. */
     sendOrderEmails: () => app!.get(EmailSender).sendWaiting(),
     mails: (to: string) => mailer.sent.filter((mail) => mail.to === to),

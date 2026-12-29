@@ -1,16 +1,23 @@
 import { ApiProblem, call, callPublic, forgetTokens, messageOf, onLoginEnded, readTokens, saveTokens } from '@/api/client';
 import { showToast } from '@/components/Toast';
+import { toServerPhone } from '@/utils/phone';
 
 import { leaveApp } from './enterApp';
 import { isLoggedIn, type ServerUser, startLogin } from './session';
 
 /** Signing up, logging in, logging out and forgotten passwords, on the server. */
 
-export type SignUpDetails = { fullName: string; email: string; password: string };
+export type SignUpDetails = {
+  fullName: string;
+  email: string;
+  password: string;
+  /** From confirming a phone number first. */
+  phoneToken?: string;
+};
 
 /** The server is waiting for the code it sent. The id goes back together with the code. */
 type SentCode = { challengeId: string };
-type Session = { accessToken: string; refreshToken: string; user: ServerUser & { isNewUser: boolean } };
+export type Session = { accessToken: string; refreshToken: string; user: ServerUser };
 
 /** The sign-up screen lets nobody through without agreeing to the terms. */
 export const signUp = (details: SignUpDetails) =>
@@ -18,13 +25,22 @@ export const signUp = (details: SignUpDetails) =>
 
 export const resendCode = (challengeId: string) => callPublic<SentCode>('/auth/otp/resend', { challengeId });
 
-/** Checks the emailed code. When it is right, the new person is logged in. */
-export async function verifyCode(challengeId: string, code: string) {
-  await open(await callPublic<Session>('/auth/otp/verify', { challengeId, code }));
+/** To log in, or to sign up with this number. The answer is the same for both. */
+export const sendPhoneCode = (phone: string) => callPublic<SentCode>('/auth/phone', { phone: toServerPhone(phone) });
+
+/**
+ * Checks the code. When it is right, the person is logged in. Only for a phone number without an account it gives a
+ * token instead, to sign up with.
+ */
+export async function verifyCode(challengeId: string, code: string): Promise<{ phoneToken?: string }> {
+  const answer = await callPublic<Session | { phoneToken: string }>('/auth/otp/verify', { challengeId, code });
+  if ('phoneToken' in answer) return answer;
+  await openSession(answer);
+  return {};
 }
 
 export async function logIn(identifier: string, password: string) {
-  await open(await callPublic<Session>('/auth/login', { identifier, password }));
+  await openSession(await callPublic<Session>('/auth/login', { identifier, password }));
 }
 
 /** Logs out on this phone, even when the server cannot be reached. */
@@ -42,7 +58,7 @@ export async function restoreLogin() {
   });
   try {
     if (!(await readTokens())) return;
-    startLogin(await call<ServerUser>('GET', '/me'), false);
+    startLogin(await call<ServerUser>('GET', '/me'));
   } catch (error) {
     // Without internet we cannot know who it is, but the login is kept for next time.
     if (error instanceof ApiProblem && error.code === 'OFFLINE') {
@@ -51,9 +67,9 @@ export async function restoreLogin() {
   }
 }
 
-async function open({ accessToken, refreshToken, user }: Session) {
+export async function openSession({ accessToken, refreshToken, user }: Session) {
   await saveTokens({ accessToken, refreshToken });
-  startLogin(user, user.isNewUser);
+  startLogin(user);
 }
 
 /** Always succeeds, even for unknown accounts, so nobody can test which accounts exist. */

@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { Pool } from 'pg';
+import { z } from 'zod';
 
 import type { Login } from '../auth/access-tokens.js';
 import { CurrentLogin } from '../auth/login.guard.js';
@@ -8,6 +9,8 @@ import { Validate } from '../common/validate.pipe.js';
 import {
   type List,
   listSchema,
+  type Message,
+  messageSchema,
   orderNumberSchema,
   orderStepSchema,
   type ProductDetails,
@@ -16,7 +19,9 @@ import {
   rejectSchema,
   requestNumberSchema,
   requestStepSchema,
+  reviewIdSchema,
 } from './admin.schema.js';
+import { AdminMessagesService } from './admin-messages.service.js';
 import { AdminOrdersService } from './admin-orders.service.js';
 import { AdminProductsService } from './admin-products.service.js';
 import { readHistory } from './history.js';
@@ -32,6 +37,7 @@ export class AdminController {
     private readonly orders: AdminOrdersService,
     private readonly products: AdminProductsService,
     private readonly photos: Photos,
+    private readonly messages: AdminMessagesService,
   ) {}
 
   /** What is waiting. The page also uses it to find out whether this account may be here. */
@@ -102,6 +108,27 @@ export class AdminController {
   @Post('photos')
   addPhoto(@Req() request: Request) {
     return this.photos.save(request);
+  }
+
+  @Get('reviews')
+  readReviews(@Query(new Validate(listSchema)) list: List) {
+    return this.messages.reviews(list);
+  }
+
+  @Post('reviews/:id/:change')
+  @HttpCode(200)
+  changeReview(
+    @CurrentLogin() { userId }: Login,
+    @Param('id', new Validate(reviewIdSchema)) id: string,
+    @Param('change', new Validate(z.enum(['hide', 'show']))) change: 'hide' | 'show',
+  ) {
+    return this.messages.hideReview(userId, id, change === 'hide');
+  }
+
+  @Post('messages')
+  @HttpCode(200)
+  sendMessage(@CurrentLogin() { userId }: Login, @Body(new Validate(messageSchema)) message: Message) {
+    return this.messages.send(userId, message);
   }
 
   @Get('history')

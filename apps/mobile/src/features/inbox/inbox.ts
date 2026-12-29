@@ -1,10 +1,18 @@
-import type { Href } from 'expo-router';
+import { type Href, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect } from 'react';
+import { AppState } from 'react-native';
 
-import type { NotificationCategory } from '@/features/auth/session';
-import { dayFromNow } from '@/utils/date';
-import { createStore } from '@/utils/store';
+import { createServerStore } from '@/utils/serverStore';
 
-/** TEST STAND-IN for the messages from the server (/v1/notifications). */
+/** The messages behind the bell, and which kinds someone wants, on the server (/v1/notifications). */
+export type NotificationCategory =
+  | 'ACCOUNT_ALERTS'
+  | 'SHIPMENTS'
+  | 'RECOMMENDATIONS'
+  | 'WAITLISTED_DEALS'
+  | 'SHOPPING'
+  | 'COMMUNITY';
+
 export type Notice = {
   id: string;
   category: NotificationCategory;
@@ -16,39 +24,61 @@ export type Notice = {
   link?: Href;
 };
 
-const store = createStore<Notice[]>(
-  [
-    {
-      id: 'n2',
-      category: 'SHOPPING',
-      title: 'Save $5 on your first order',
-      text: 'Use the code FIRSTPURCHASE in your cart.',
-      at: dayFromNow(-1, 18),
-      read: false,
-      link: '/offers',
-    },
-    {
-      id: 'n5',
-      category: 'RECOMMENDATIONS',
-      title: 'Picked for you',
-      text: 'Coats and jackets for the cold days.',
-      at: dayFromNow(-4, 9),
-      read: true,
-      link: { pathname: '/listing/[tag]', params: { tag: 'womens-jackets' } },
-    },
-  ],
-  [],
-);
+type ServerLink = { kind: string; id: string | null };
+type Answer = {
+  items: (Omit<Notice, 'at' | 'link'> & { at: string; link: ServerLink | null })[];
+  choices: Record<NotificationCategory, boolean>;
+};
 
-/** Newest first. */
-export const useNotices = () => store.useValue();
-export const useUnreadCount = () => store.useValue().filter((notice) => !notice.read).length;
+/** A kind this version of the app does not know yet opens nothing. */
+function toHref({ kind, id }: ServerLink): Href | undefined {
+  if (kind === 'OFFERS') return '/offers';
+  if (kind === 'ORDERS') return '/orders';
+  if (kind === 'ACCOUNT') return '/account';
+  if (!id) return undefined;
+  if (kind === 'ORDER') return { pathname: '/order/[id]', params: { id } };
+  if (kind === 'REQUEST') return { pathname: '/request/[id]', params: { id } };
+  if (kind === 'PRODUCT') return { pathname: '/product/[id]', params: { id } };
+  if (kind === 'CATEGORY') return { pathname: '/listing/[tag]', params: { tag: id } };
+  return undefined;
+}
 
-/** Adds a message to the top. */
-export const notify = (notice: Pick<Notice, 'category' | 'title' | 'text' | 'link'>) =>
-  store.set([{ ...notice, id: `n${Date.now()}`, at: Date.now(), read: false }, ...store.get()]);
+export const inboxStore = createServerStore('/notifications', ({ items, choices }: Answer) => ({
+  /** Newest first. */
+  notices: items.map((item): Notice => ({ ...item, at: Date.parse(item.at), link: item.link ? toHref(item.link) : undefined })),
+  choices,
+}));
 
-export const markRead = (id: string) =>
-  store.set(store.get().map((notice) => (notice.id === id ? { ...notice, read: true } : notice)));
+const none: Notice[] = [];
 
-export const markAllRead = () => store.set(store.get().map((notice) => ({ ...notice, read: true })));
+export const useNotices = () => inboxStore.useState().value?.notices ?? none;
+export const useUnreadCount = () => useNotices().filter((notice) => !notice.read).length;
+
+const LOOK_EVERY = 60_000;
+
+/** Keeps the dot on the bell up to date while a main screen is open. */
+export function useInboxUpdates() {
+  useFocusEffect(
+    useCallback(() => {
+      void inboxStore.load();
+    }, []),
+  );
+  useEffect(() => {
+    const look = () => {
+      if (AppState.currentState === 'active') void inboxStore.load();
+    };
+    const timer = setInterval(look, LOOK_EVERY);
+    const back = AppState.addEventListener('change', look); // coming back from another app
+    return () => {
+      clearInterval(timer);
+      back.remove();
+    };
+  }, []);
+}
+
+/** When this fails, the message simply stays unread. */
+export const markRead = (id: string) => void inboxStore.send('POST', '/read', { ids: [id] }).catch(() => {});
+
+/** These throw an ApiProblem with a message for the person. */
+export const markAllRead = () => inboxStore.send('POST', '/read', { all: true });
+export const saveChoice = (category: NotificationCategory, on: boolean) => inboxStore.send('PUT', `/choices/${category}`, { on });

@@ -6,11 +6,15 @@ export const placeOrderSchema = z.object({
   /** Made up by the app for each order. Sending it again gives the same order instead of a second one. */
   orderKey: z.uuid('This is not an order key'),
   addressId: z.uuid('Choose a delivery address'),
-  paymentMethod: z.literal('COD', 'Only cash on delivery is possible for now'),
+  /** Paying online starts at /v1/payments instead. */
+  paymentMethod: z.literal('COD', 'Only cash on delivery is possible here'),
   /** What the person saw. When it is no longer right, they are asked again. */
   expectedTotal: z.object({ amount: z.int().min(0), currency: z.literal(CURRENCY) }),
 });
 export type PlaceOrder = z.infer<typeof placeOrderSchema>;
+
+export const startPaymentSchema = placeOrderSchema.omit({ paymentMethod: true });
+export type StartPayment = z.infer<typeof startPaymentSchema>;
 
 export const cancelSchema = z.object({
   reason: z.enum(['CHANGED_MIND', 'BETTER_PRICE', 'TOO_SLOW', 'MISTAKE'], 'Choose a reason'),

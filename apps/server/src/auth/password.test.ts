@@ -130,7 +130,7 @@ test('5 wrong codes stop the reset', async () => {
   assert.equal((await verify(body.challengeId, code)).status, 410);
 });
 
-test('blocked accounts get no code, and phone numbers get a clear answer', async () => {
+test('blocked accounts get no code', async () => {
   await register('blocked@email.com');
   const token = await getToken('blocked@email.com');
   await server.db.query("UPDATE users SET status = 'BLOCKED' WHERE email = 'blocked@email.com'");
@@ -138,5 +138,4 @@ test('blocked accounts get no code, and phone numbers get a clear answer', async
   assert.equal((await forgot('blocked@email.com')).status, 202);
   assert.equal(server.mails('blocked@email.com').length, before);
   assert.equal((await reset(token)).status, 410);
-  assert.match((await forgot('9876543210')).body.error.message, /use your email/);
 });

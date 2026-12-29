@@ -13,6 +13,7 @@
     "db:samples": "tsc && node dist/catalog/add-samples.js",
     "orders": "tsc && node dist/orders/shop.js",
     "staff": "tsc && node dist/admin/staff.js",
+    "photos:model": "tsc && node dist/search/get-model.js",
     "mail:test": "tsc && node dist/mail/try.js",
     "db:open": "node scripts/db.mjs open",
     "predev": "npm run db:start && npm run db:migrate",
@@ -24,6 +25,7 @@
     "test": "node --test \"dist/**/*.test.js\""
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.4.0",
     "@nestjs/common": "^12.7.6",
     "@nestjs/core": "^12.7.6",
     "@nestjs/platform-express": "^12.7.6",
@@ -33,6 +35,7 @@
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "sharp": "^0.35.6",
     "uuid": "^14.0.3",
     "zod": "^4.6.7"
   },

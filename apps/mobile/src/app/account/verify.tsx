@@ -11,7 +11,7 @@ import { CodeInput } from '@/components/ui/CodeInput';
 import { IconButton } from '@/components/ui/IconButton';
 import { PromptLink } from '@/components/ui/PromptLink';
 import { confirmCode, requestCode } from '@/features/account/accountApi';
-import { getPendingChange, type PendingChange, setPendingChange } from '@/features/account/pendingChange';
+import { type Contact, getPendingChange, type PendingChange, setPendingChange } from '@/features/account/pendingChange';
 import { codeMessage, resendCode } from '@/features/auth/authApi';
 import { useResendWait } from '@/features/auth/useResendWait';
 import { colors, fonts, spacing, typography } from '@/theme/tokens';
@@ -28,8 +28,8 @@ export default function VerifyChangeScreen() {
 }
 
 function VerifyChange({ change }: { change: PendingChange }) {
-  const contacts =
-    change.type === 'recovery' ? [{ channel: 'phone' as const, value: change.draft.phone }] : change.contacts;
+  const contacts: Contact[] =
+    change.type === 'recovery' ? [{ channel: 'phone', value: change.draft.phone, password: '' }] : change.contacts;
   const [step, setStep] = useState(0); // a new phone and a new email are confirmed one after the other
   const [challengeId, setChallengeId] = useState<string | undefined>(change.challengeId); // empty when sending failed
   const [code, setCode] = useState('');

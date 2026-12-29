@@ -31,7 +31,6 @@ const privatePages = [
   'cart',
   'categories',
   'checkout/add-address',
-  'checkout/add-card',
   'checkout/address',
   'checkout/payment',
   'checkout/success',

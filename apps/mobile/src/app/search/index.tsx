@@ -18,6 +18,7 @@ import {
   searchProducts,
   useRecentSearches,
 } from '@/features/search/search';
+import { showVisualMatches } from '@/features/search/visualSearch';
 import { colors, fonts, radius, spacing, typography } from '@/theme/tokens';
 
 /** Search (screen SRCH-01). */
@@ -42,7 +43,11 @@ export default function SearchScreen() {
     router.push({ pathname: '/search/results', params: { q: query } });
   };
 
-  const repeat = (item: RecentSearch) => (item.photo ? router.push('/search/matches') : search(item.label));
+  const repeat = (item: RecentSearch) => {
+    if (!item.matches) return search(item.label);
+    showVisualMatches(item.matches);
+    router.push('/search/matches');
+  };
 
   const openCamera = () => {
     setAskAccess(false);

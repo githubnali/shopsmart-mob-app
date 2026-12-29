@@ -1,10 +1,12 @@
 import { api, hasLogin, logIn, logOut, whenLoggedOut } from './api.js';
 import { ask, busy, h, say } from './dom.js';
 import { historyPage } from './history.js';
+import { messagesPage } from './messages.js';
 import { ordersPage } from './orders.js';
 import { productForm } from './product-form.js';
 import { productsPage } from './products.js';
 import { returnsPage } from './returns.js';
+import { reviewsPage } from './reviews.js';
 
 /** Which page is open comes from the end of the address, such as /admin/#products. */
 const menu = document.getElementById('menu');
@@ -12,7 +14,8 @@ const page = document.getElementById('page');
 const guard = { changed: false }; // a form that is not saved
 let current = '';
 let opened = 0;
-let jobs; // the list of orders or returns, when that is open
+const lists = { orders: ordersPage, returns: returnsPage, reviews: reviewsPage };
+let jobs; // the list of orders, returns or reviews, when that is open
 
 async function counts() {
   const toDo = await api('/admin/todo');
@@ -28,7 +31,7 @@ async function open() {
   const wanted = location.hash.slice(1) || 'orders';
   if (guard.changed && wanted !== current) {
     history.replaceState(null, '', `#${current}`);
-    if (!(await ask({ title: 'Leave without saving?', text: 'Your changes to this product will be lost.', button: 'Leave', danger: true }))) return;
+    if (!(await ask({ title: 'Leave without saving?', text: 'What you typed will be lost.', button: 'Leave', danger: true }))) return;
     guard.changed = false;
     location.hash = wanted; // opens it, because the address changes
     return;
@@ -49,8 +52,9 @@ async function open() {
     let list;
     if (name === 'products') element = id ? await productForm(id, guard) : await productsPage();
     else if (name === 'history') element = await historyPage();
+    else if (name === 'messages') element = await messagesPage(guard);
     else {
-      list = (name === 'returns' ? returnsPage : ordersPage)(counts);
+      list = (Object.hasOwn(lists, name) ? lists[name] : ordersPage)(counts);
       await list.load();
       element = list.element;
     }
@@ -106,7 +110,7 @@ function showLogin(message = '') {
 whenLoggedOut(showLogin);
 document.getElementById('log-out').addEventListener('click', (event) =>
   busy(event.target, async () => {
-    if (guard.changed && !(await ask({ title: 'Log out without saving?', text: 'Your changes to this product will be lost.', button: 'Log out', danger: true }))) return;
+    if (guard.changed && !(await ask({ title: 'Log out without saving?', text: 'What you typed will be lost.', button: 'Log out', danger: true }))) return;
     await logOut();
     showLogin();
   }),

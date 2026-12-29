@@ -7,6 +7,7 @@ import { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { messageOf } from '@/api/client';
 import { showToast } from '@/components/Toast';
 import { IconButton } from '@/components/ui/IconButton';
 import type { Product } from '@/features/catalog/catalog';
@@ -29,7 +30,7 @@ export default function CameraSearchScreen() {
   const [matches, setMatches] = useState<Product[]>();
 
   const canUseCamera = !!permission?.granted && !broken;
-  const failed = () => showToast({ title: 'Something went wrong. Please try again.', tone: 'error' });
+  const failed = (problem: unknown) => showToast({ title: 'No search done', message: messageOf(problem), tone: 'error' });
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/search'));
 
@@ -52,9 +53,9 @@ export default function CameraSearchScreen() {
     try {
       const picture = await camera.current.takePictureAsync({ quality: 0.8 });
       await searchWith(picture.uri);
-    } catch {
+    } catch (problem) {
       restart();
-      failed();
+      failed(problem);
     }
     setBusy(false);
   };
@@ -65,9 +66,9 @@ export default function CameraSearchScreen() {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
       if (!result.canceled) await searchWith(result.assets[0].uri);
-    } catch {
+    } catch (problem) {
       restart();
-      failed();
+      failed(problem);
     }
     setBusy(false);
   };

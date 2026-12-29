@@ -1,12 +1,10 @@
 import { Controller, Delete, Get, Param, Put } from '@nestjs/common';
-import { z } from 'zod';
 
 import type { Login } from '../auth/access-tokens.js';
 import { CurrentLogin } from '../auth/login.guard.js';
+import { slugSchema } from '../catalog/slug.schema.js';
 import { Validate } from '../common/validate.pipe.js';
 import { WishlistService } from './wishlist.service.js';
-
-const slugSchema = z.string().max(100).regex(/^[a-z0-9-]+$/, 'This is not a product');
 
 /** The addresses under /v1/wishlist. The person comes from the login, so nobody can see someone else's list. */
 @Controller('wishlist')

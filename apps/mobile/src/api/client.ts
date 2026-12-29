@@ -38,8 +38,8 @@ export const getPublic = <T>(path: string) => send<T>('GET', path);
 /** The full address of a photo. The server gives only the last part, because its own address can differ. */
 export const photoAddress = (path: string) => (path.startsWith('http') ? path : SERVER + path);
 
-/** Calls the server as the person who is logged in. Gets a new access token when the old one has run out. */
-export async function call<T>(method: string, path: string, body?: object): Promise<T> {
+/** Calls the server as the person who is logged in. A text is sent as it is, e.g. a photo. Gets a new access token when the old one has run out. */
+export async function call<T>(method: string, path: string, body?: object | string): Promise<T> {
   const token = accessToken ?? (await renew());
   try {
     return await send<T>(method, path, body, token);
@@ -105,7 +105,7 @@ async function swapTokens(): Promise<string> {
   }
 }
 
-async function send<T>(method: string, path: string, body?: object, token?: string): Promise<T> {
+async function send<T>(method: string, path: string, body?: object | string, token?: string): Promise<T> {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), TIMEOUT);
   let status: number;
@@ -114,10 +114,10 @@ async function send<T>(method: string, path: string, body?: object, token?: stri
     const response = await fetch(SERVER + path, {
       method,
       headers: {
-        ...(body && { 'Content-Type': 'application/json' }),
+        ...(body && { 'Content-Type': typeof body === 'string' ? 'text/plain' : 'application/json' }),
         ...(token && { Authorization: `Bearer ${token}` }),
       },
-      body: body && JSON.stringify(body),
+      body: typeof body === 'string' ? body : body && JSON.stringify(body),
       signal: stop.signal,
     });
     status = response.status;
